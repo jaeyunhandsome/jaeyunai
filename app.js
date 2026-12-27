@@ -676,23 +676,23 @@
     else if (res.status === 'error') stat = '<span class="st-err">오류</span>';
     var hasText = !!(res.text && res.text.trim());
     var provNote = res.provider === 'openrouter' ? '<div class="cmp-model-prov">OpenRouter 경유</div>' : '';
-    return '<article class="cmp-card status-' + esc(res.status) + '" data-key="' + esc(res.key) + '" data-rid="' + esc(r.id) + '">' +
+    return '<article class="cmp-card status-' + esc(res.status) + '" data-key="' + esc(res.resKey) + '" data-rid="' + esc(r.id) + '">' +
       '<header class="cmp-card-head">' + badgeHtml(res.provider) +
         '<div class="cmp-card-model"><div class="cmp-model-name">' + esc(res.model) + '</div>' + provNote + '</div>' +
         '<span class="cmp-elapsed" data-elapsed>' + elapsed + '</span>' +
-        (streaming ? '<button type="button" class="icon-btn cmp-stop" data-act="cmp-stop" data-key="' + esc(res.key) + '" title="이 모델 멈추기" aria-label="이 모델 멈추기">■</button>' : '') +
+        (streaming ? '<button type="button" class="icon-btn cmp-stop" data-act="cmp-stop" data-key="' + esc(res.resKey) + '" title="이 모델 멈추기" aria-label="이 모델 멈추기">■</button>' : '') +
       '</header>' +
       '<div class="cmp-card-body md" data-body>' + body + '</div>' +
       (res.status === 'error' && res.error ? '<div class="msg-error">' + esc(res.error) + '</div>' : '') +
       '<footer class="cmp-card-foot"><span class="cmp-stat" data-stat>' + stat + '</span>' +
         '<div class="cmp-card-actions">' +
-          '<button type="button" class="btn xs" data-act="cmp-copy" data-key="' + esc(res.key) + '"' + (hasText ? '' : ' disabled') + '>복사</button>' +
-          '<button type="button" class="btn xs primary-ghost" data-act="cmp-continue" data-key="' + esc(res.key) + '"' + (hasText && !streaming ? '' : ' disabled') + '>이 답변으로 계속 →</button>' +
+          '<button type="button" class="btn xs" data-act="cmp-copy" data-key="' + esc(res.resKey) + '"' + (hasText ? '' : ' disabled') + '>복사</button>' +
+          '<button type="button" class="btn xs primary-ghost" data-act="cmp-continue" data-key="' + esc(res.resKey) + '"' + (hasText && !streaming ? '' : ' disabled') + '>이 답변으로 계속 →</button>' +
         '</div></footer></article>';
   }
 
   function updateCompareCard(round, res) {
-    var card = el.cmpRounds.querySelector('.cmp-card[data-key="' + res.key + '"][data-rid="' + round.id + '"]');
+    var card = el.cmpRounds.querySelector('.cmp-card[data-key="' + res.resKey + '"][data-rid="' + round.id + '"]');
     if (card && card.parentNode) {
       var tmp = document.createElement('div');
       tmp.innerHTML = compareCardHtml(round, res);
@@ -958,7 +958,7 @@
         round.results.forEach(function (res) {
           if (res.status !== 'streaming') return;
           active = true;
-          var card = el.cmpRounds.querySelector('.cmp-card[data-key="' + res.key + '"]');
+          var card = el.cmpRounds.querySelector('.cmp-card[data-key="' + res.resKey + '"][data-rid="' + round.id + '"]');
           if (!card) return;
           var eEl = card.querySelector('[data-elapsed]');
           if (eEl) eEl.textContent = JAI.formatElapsed(now - (res.startedAt || now));
@@ -1036,7 +1036,7 @@
       msgs.push({ role: 'user', content: r.prompt, attachments: r.attachments || [] });
       if (i < roundIdx) {
         var prev = null;
-        (r.results || []).forEach(function (x) { if (x.key === key && x.status === 'done' && x.text) prev = x; });
+        (r.results || []).forEach(function (x) { if (x.resKey === key && x.status === 'done' && x.text) prev = x; });
         if (prev) msgs.push({ role: 'assistant', content: prev.text, status: 'done' });
       }
     }
@@ -1051,7 +1051,7 @@
     if (aborted) res.status = 'stopped';
     else if (err) { res.status = 'error'; res.error = err.message || String(err); }
     else res.status = 'done';
-    delete state.cmpAborts[res.key];
+    delete state.cmpAborts[res.resKey];
     var any = false;
     (round.results || []).forEach(function (r) { if (r.status === 'streaming') any = true; });
     if (!any) { state.streaming = false; state.cmpRun = null; updateComposerState(); }
@@ -1167,7 +1167,7 @@
       id: JAI.uid('rnd'), prompt: text, attachments: atts, createdAt: now,
       results: usable.map(function (m) {
         return {
-          key: mkey(m), provider: m.provider, model: m.model, text: '',
+          resKey: mkey(m), provider: m.provider, model: m.model, text: '',
           status: 'streaming', error: '', elapsedMs: 0, chars: 0, tokens: 0, startedAt: now
         };
       })
@@ -1188,8 +1188,8 @@
     var roundIdx = s.rounds.length - 1;
     round.results.forEach(function (res) {
       var ctrl = new AbortController();
-      state.cmpAborts[res.key] = ctrl;
-      var msgs = compareMessagesFor(s, roundIdx, res.key);
+      state.cmpAborts[res.resKey] = ctrl;
+      var msgs = compareMessagesFor(s, roundIdx, res.resKey);
       streamModel({
         provider: res.provider, model: res.model, messages: msgs, signal: ctrl.signal,
         onText: function (t) { res.text += t; }
@@ -1207,7 +1207,7 @@
     var round = findRound(s, roundId);
     if (!round) return;
     var res = null;
-    (round.results || []).forEach(function (x) { if (x.key === key) res = x; });
+    (round.results || []).forEach(function (x) { if (x.resKey === key) res = x; });
     if (!res || !res.text || !res.text.trim()) return;
     var now = Date.now();
     var cs = {
@@ -1809,7 +1809,7 @@
       var round = findRound(s, rid);
       if (!round) return;
       var res = null;
-      (round.results || []).forEach(function (x) { if (x.key === key) res = x; });
+      (round.results || []).forEach(function (x) { if (x.resKey === key) res = x; });
       if (!res) return;
       if (act === 'cmp-stop') { stopCompareKey(key); return; }
       if (act === 'cmp-copy') {

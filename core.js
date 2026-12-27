@@ -909,6 +909,19 @@
     if (typeof s.id !== 'string' || !s.id) return null;
     if (s.mode !== 'chat' && s.mode !== 'compare') return null;
     var copy = clone(s);
+    if (copy.mode === 'compare' && Array.isArray(copy.rounds)) {
+      /* 비교 결과의 모델 식별자(resKey)는 stripSecrets 가 지우지 않도록 먼저 보존·이관한다 */
+      copy.rounds.forEach(function (r) {
+        if (!r || !Array.isArray(r.results)) return;
+        r.results.forEach(function (res) {
+          if (!res || typeof res !== 'object') return;
+          if (!res.resKey) {
+            var legacy = typeof res.key === 'string' ? res.key : '';
+            res.resKey = legacy || ((res.provider && res.model) ? res.provider + '|' + res.model : '');
+          }
+        });
+      });
+    }
     stripSecrets(copy);
     if (copy.mode === 'chat') {
       copy.messages = Array.isArray(copy.messages) ? copy.messages : [];
