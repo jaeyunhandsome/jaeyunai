@@ -30,6 +30,12 @@
 (function () {
   var qs = new URLSearchParams(location.search);
   var view = qs.get('view') || 'desktop';
+  if (view === 'clean') {
+    ['jai_keys_v1', 'jai_usage_v1', 'jai_ratelimit_v1', 'jai_sessions_v1', 'jai_active_v1', 'jai_trash_v1', 'jai_sidebar_v1', 'jai_sync_include_key', 'jai_fb_config', 'jai_sync_meta'].forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+    document.getElementById('stat').textContent = 'cleaned';
+    window.__QA_READY__ = true;
+    return;
+  }
   var CB = qs.get('cb') || String(Date.now());
   var LS_KEYS = ['jai_keys_v1', 'jai_usage_v1', 'jai_ratelimit_v1', 'jai_sessions_v1', 'jai_active_v1', 'jai_trash_v1', 'jai_settings_v1', 'jai_sidebar_v1', 'jai_sync_include_key', 'jai_fb_config', 'jai_sync_meta'];
   var BACKUP = {};
