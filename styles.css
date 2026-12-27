@@ -289,6 +289,7 @@ body.sb-drawer-open .sb-backdrop { display: block; }
 .badge.gemini { color: #a5b8ff; background: rgba(124, 155, 255, .13); border-color: rgba(124, 155, 255, .4); }
 .badge.claude { color: #fbbf24; background: rgba(245, 158, 11, .13); border-color: rgba(245, 158, 11, .38); }
 .badge.openrouter { color: #5eead4; background: rgba(45, 212, 191, .12); border-color: rgba(45, 212, 191, .38); }
+.badge.ollama { color: #bef264; background: rgba(163, 230, 53, .12); border-color: rgba(163, 230, 53, .38); }
 .badge.muted { color: var(--muted); background: rgba(255, 255, 255, .05); border-color: var(--line2); }
 
 /* ───────────────────────── 웰컴 화면 ───────────────────────── */
