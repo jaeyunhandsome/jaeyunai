@@ -1404,7 +1404,7 @@
     saveSessions();
     if (state.mode === 'compare' && state.active.compare === session.id) {
       updateCompareCard(round, res);
-      updateSynthArea(round);
+      if (!any) renderCompareRounds(); else updateSynthArea(round);
     }
     renderSidebar();
   }
