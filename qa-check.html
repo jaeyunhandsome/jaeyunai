@@ -17,7 +17,7 @@
 <pre id="out">measuring…</pre>
 <script>
 (function(){
-  var WIDTHS = [390];
+  var WIDTHS = [320, 360, 388, 390, 1920];
   var HEIGHT = 900;
   var LS = ['jai_keys_v1','jai_sessions_v1','jai_settings_v1','jai_trash_v1','jai_active_v1'];
   var snap = {};
@@ -39,14 +39,14 @@
       (function wait(){
         if (!win.JAI_APP_READY && n++ < 200) return setTimeout(wait, 50);
         var r = { w: W, ready: !!win.JAI_APP_READY, vw: win.innerWidth, vh: win.innerHeight };
-        function ov(){ return Math.max(doc.documentElement.scrollWidth, doc.body.scrollWidth) - win.innerWidth; }
+        function ov(){ return Math.max(doc.documentElement.scrollWidth - win.innerWidth, doc.body.scrollWidth - doc.body.clientWidth); }
         function press(key){
           var a = doc.activeElement || doc.body;
           a.dispatchEvent(new win.KeyboardEvent('keydown', { key: key, bubbles: true, cancelable: true }));
         }
         try {
           r.homeOverflow = ov();
-          r.docSW = doc.documentElement.scrollWidth; r.bodySW = doc.body.scrollWidth;
+          r.docSW = doc.documentElement.scrollWidth; r.bodySW = doc.body.scrollWidth; r.bodyCW = doc.body.clientWidth; r.dpr = win.devicePixelRatio;
           r.offenders = Array.prototype.reduce.call(doc.querySelectorAll('*'), function(acc, el){
             var b = el.getBoundingClientRect();
             var sw = el.scrollWidth - el.clientWidth;
