@@ -11,7 +11,7 @@ ChatGPT(OpenAI) · Gemini(Google) · Claude(Anthropic) · OpenRouter 모델(키 
 
 ## 🔧 로컬 코딩 브리지 (선택 · 무료)
 
-오른쪽 아래 **🔧 코딩 브리지** 버튼으로 내 PC에서 실행 중인 무료 로컬 브리지(`127.0.0.1:8787`)에 연결하면, 정적 웹챗의 한계였던 **실제 파일 읽기/수정/실행·프로젝트 전체 컨텍스트**를 보완합니다.
+왼쪽 사이드바 맨 아래(**⚙ API 설정** 바로 위) **🔧 코딩 브리지** 버튼(모바일은 상단바 🔧 아이콘)으로 내 PC에서 실행 중인 무료 로컬 브리지(`127.0.0.1:8787`)에 연결하면, 정적 웹챗의 한계였던 **실제 파일 읽기/수정/실행·프로젝트 전체 컨텍스트**를 보완합니다.
 
 - 내 PC에 `jaeyunai-bridge/server.mjs` 실행 → 콘솔의 토큰(또는 `jaeyunai-bridge/.token`)을 브리지 패널에 입력
 - 프로젝트 파일 트리에서 체크한 파일을 **전송 시 컨텍스트로 자동 첨부**
@@ -111,7 +111,7 @@ ollama serve
 - PC(≥900px): 접고 펼칠 수 있는 왼쪽 사이드바(상태는 `jai_sidebar_v1`에 저장). 모바일(<900px): ☰ 드로어.
 - 비교 카드 그리드: 모바일 1열 → PC 2열 → 1400px 이상 3~4열. 320 / 360 / 390 / 1920px 모두 가로 넘침 0.
 - 사이드바 하단(⚙ API 설정 바로 위)에 **☁ 동기화 상태 행** — 로그인 전엔 '로그인 필요', 로그인 후엔 이메일·실시간 동기화 상태·점 표시. 누르면 설정의 ☁ 동기화 섹션으로 바로 이동.
-- `manifest.webmanifest` + `sw.js`(캐시 `jaeyunai-v8`, network-first 정적 앱 셸 캐시, **AI API·Firebase Auth/Firestore·외부 출처·POST 요청은 절대 캐시하지 않음**) + 아이콘(`icon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`).
+- `manifest.webmanifest` + `sw.js`(캐시 `jaeyunai-v9`, network-first 정적 앱 셸 캐시, **AI API·Firebase Auth/Firestore·외부 출처·POST 요청은 절대 캐시하지 않음**) + 아이콘(`icon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`).
 
 ---
 
