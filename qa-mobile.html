@@ -20,8 +20,9 @@
 <pre id="out">measuring…</pre>
 <script>
 (async () => {
-  const widths = [320, 360, 390, 899, 900, 1920];
-  const only = widths.slice(0, 3);
+  const single = new URLSearchParams(location.search).get('single');
+  const widths = single ? [parseInt(single, 10)] : [320, 360, 390, 899, 900, 1920];
+  const only = single ? widths : widths.slice(0, 3);
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   const results = [];
   const framesBox = document.getElementById('frames');
@@ -35,7 +36,7 @@
     const vis = only.indexOf(w) >= 0;
     ifr.style.width = w + 'px';
     ifr.style.height = vis ? '780px' : '600px';
-    if (!vis) ifr.style.display = 'none';
+    if (single) { ifr.style.width = 'min(' + w + 'px, 100vw)'; }
     ifr.src = './?qa=' + w;
     col.appendChild(lab);
     col.appendChild(ifr);
