@@ -574,7 +574,8 @@ body.mode-compare .attach-row { max-width: 1200px; }
   .sidebar { transform: none; max-width: none; }
   .sb-backdrop { display: none !important; }
   .menu-btn { display: none !important; }
-  .sb-open { display: inline-flex; }
+  .sb-open { display: none; }
+  body.sb-collapsed .sb-open { display: inline-flex; }
   body.sb-collapsed .app { padding-left: 0; }
   body.sb-collapsed .sidebar { transform: translateX(-105%); }
   .chat-scroll { padding: 22px 24px 8px; }

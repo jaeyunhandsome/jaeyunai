@@ -675,9 +675,10 @@
     else if (res.status === 'stopped') stat = chars + '자 · ≈ ' + toks + '토큰 · <span class="st-stop">■ 중지됨</span>';
     else if (res.status === 'error') stat = '<span class="st-err">오류</span>';
     var hasText = !!(res.text && res.text.trim());
+    var provNote = res.provider === 'openrouter' ? '<div class="cmp-model-prov">OpenRouter 경유</div>' : '';
     return '<article class="cmp-card status-' + esc(res.status) + '" data-key="' + esc(res.key) + '" data-rid="' + esc(r.id) + '">' +
       '<header class="cmp-card-head">' + badgeHtml(res.provider) +
-        '<div class="cmp-card-model"><div class="cmp-model-name">' + esc(res.model) + '</div><div class="cmp-model-prov">' + esc(BADGE_TEXT[res.provider] || res.provider) + '</div></div>' +
+        '<div class="cmp-card-model"><div class="cmp-model-name">' + esc(res.model) + '</div>' + provNote + '</div>' +
         '<span class="cmp-elapsed" data-elapsed>' + elapsed + '</span>' +
         (streaming ? '<button type="button" class="icon-btn cmp-stop" data-act="cmp-stop" data-key="' + esc(res.key) + '" title="이 모델 멈추기" aria-label="이 모델 멈추기">■</button>' : '') +
       '</header>' +
@@ -688,6 +689,17 @@
           '<button type="button" class="btn xs" data-act="cmp-copy" data-key="' + esc(res.key) + '"' + (hasText ? '' : ' disabled') + '>복사</button>' +
           '<button type="button" class="btn xs primary-ghost" data-act="cmp-continue" data-key="' + esc(res.key) + '"' + (hasText && !streaming ? '' : ' disabled') + '>이 답변으로 계속 →</button>' +
         '</div></footer></article>';
+  }
+
+  function updateCompareCard(round, res) {
+    var card = el.cmpRounds.querySelector('.cmp-card[data-key="' + res.key + '"][data-rid="' + round.id + '"]');
+    if (card && card.parentNode) {
+      var tmp = document.createElement('div');
+      tmp.innerHTML = compareCardHtml(round, res);
+      var fresh = tmp.firstElementChild;
+      if (fresh) { card.parentNode.replaceChild(fresh, card); return; }
+    }
+    renderCompareRounds();
   }
 
   function renderCompareRounds() {
@@ -1045,7 +1057,7 @@
     if (!any) { state.streaming = false; state.cmpRun = null; updateComposerState(); }
     session.updatedAt = Date.now();
     saveSessions();
-    if (state.mode === 'compare' && state.active.compare === session.id) renderCompareRounds();
+    if (state.mode === 'compare' && state.active.compare === session.id) updateCompareCard(round, res);
     renderSidebar();
   }
 
@@ -1341,6 +1353,8 @@
   function refreshModelViews() {
     renderChatModelSelect();
     renderSidebar();
+    renderProviderChips(el.chatProviderChips);
+    renderProviderChips(el.cmpProviderChips);
     if (state.mode === 'compare') {
       if (state.pickerOpen) renderPicker();
       renderSelectedChips();
