@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>JaeyunAI QA — 브리지 버튼 비겹침 검증 (임시, 검증 후 제거)</title>
+<style>
+  body { margin: 0; padding: 12px; background: #06080b; color: #e8edf4; font: 13px/1.5 sans-serif; }
+  h1 { font-size: 16px; margin: 4px 0 10px; }
+  .row { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+  .cell { flex: 0 0 auto; }
+  .cap { font: 700 12px/1.4 monospace; color: #a78bfa; margin-bottom: 4px; }
+  .frame { border: 1px solid #2a3342; border-radius: 8px; overflow: hidden; background: #090c10; }
+  iframe { display: block; border: 0; }
+  #pre { white-space: pre-wrap; font: 11px/1.4 monospace; color: #9aa5b6; margin-top: 10px; }
+</style>
+</head>
+<body>
+<h1>JaeyunAI — 코딩 브리지 버튼 위치 QA (임시 페이지)</h1>
+<div class="row">
+  <div class="cell"><div class="cap">320×568</div><div class="frame"><iframe id="f320" src="./index.html?qa=320" width="320" height="568"></iframe></div></div>
+  <div class="cell"><div class="cap">360×740</div><div class="frame"><iframe id="f360" src="./index.html?qa=360" width="360" height="740"></iframe></div></div>
+  <div class="cell"><div class="cap">390×844</div><div class="frame"><iframe id="f390" src="./index.html?qa=390" width="390" height="844"></iframe></div></div>
+  <div class="cell"><div class="cap">1920×1080</div><div class="frame"><iframe id="f1920" src="./index.html?qa=1920" width="1920" height="1080"></iframe></div></div>
+</div>
+<div id="pre"></div>
+</body>
+</html>
