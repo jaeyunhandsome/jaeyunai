@@ -25,7 +25,8 @@
 <body>
 <div id="app" class="app">
 
-  <!-- ─────────────────────────────  <aside id="sidebar" class="sidebar" aria-label="사이드바">
+  <!-- 사이드바 -->
+  <aside id="sidebar" class="sidebar" aria-label="사이드바">
     <div class="sb-head">
       <div class="brand">
         <img class="brand-logo" src="./icon.svg" alt="" width="28" height="28">
@@ -80,7 +81,8 @@
   </aside>
   <div id="sbBackdrop" class="sb-backdrop"></div>
 
-  <!-- ─────────────────────────────  <main id="main" class="main">
+  <!-- 메인 -->
+  <main id="main" class="main">
     <header class="topbar">
       <button id="menuBtn" class="icon-btn menu-btn" type="button" aria-label="메뉴 열기" title="메뉴"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
       <button id="sbOpenBtn" class="icon-btn sb-open" type="button" aria-label="사이드바 열기" title="사이드바 열기"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
@@ -177,7 +179,8 @@
   </main>
 </div>
 
-<!-- ───────────────────────────── class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
+<!-- API 설정 모달 -->
+<div id="settingsModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
   <div class="modal-card settings-card">
     <div class="modal-head">
       <h2 id="settingsTitle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.9 2.9l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.9-2.9l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.9-2.9l.1.1a1.7 1.7 0 0 0 1.9.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.9 2.9l-.1.1a1.7 1.7 0 0 0-.3 1.9v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.4 1z"/></svg><span>API 설정</span></h2>
@@ -343,7 +346,8 @@
   </div>
 </div>
 
-<!-- ───────────────────────────── id="quotaModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="quotaModalTitle" hidden>
+<!-- 남은 한도 모달 -->
+<div id="quotaModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="quotaModalTitle" hidden>
   <div class="modal-card quota-card">
     <div class="modal-head">
       <h2 id="quotaModalTitle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17V9M13 17V5M18 17v-7"/></svg><span>남은 한도</span></h2>
@@ -355,7 +359,8 @@
   </div>
 </div>
 
-<!-- ───────────────────────────── id="statsModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="statsTitle" hidden>
+<!-- 모델 전적 모달 -->
+<div id="statsModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="statsTitle" hidden>
   <div class="modal-card trash-card">
     <div class="modal-head">
       <h2 id="statsTitle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v6a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4h1M17 6h3a2 2 0 0 1-2 4h-1"/></svg><span>모델 전적</span></h2>
@@ -368,7 +373,8 @@
   </div>
 </div>
 
-<!-- ───────────────────────────── role="dialog" aria-modal="true" aria-labelledby="trashTitle" hidden>
+<!-- 휴지통 모달 -->
+<div id="trashModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="trashTitle" hidden>
   <div class="modal-card trash-card">
     <div class="modal-head">
       <h2 id="trashTitle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg><span>삭제한 대화</span></h2>
@@ -385,7 +391,8 @@
   </div>
 </div>
 
-<!-- ───────────────────────────── aria-live="polite" hidden>
+<!-- 토스트 -->
+<div id="toast" class="toast" aria-live="polite" hidden>
   <span id="toastMsg"></span>
   <button id="toastUndo" class="toast-undo" type="button" hidden>되돌리기</button>
 </div>
