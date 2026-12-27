@@ -8,7 +8,7 @@
   function $(id) { return document.getElementById(id); }
   var esc = JAI.MD.escapeHtml;
 
-  var BADGE_TEXT = { openrouter: 'OpenRouter', gemini: 'Gemini', openai: 'OpenAI', anthropic: 'Claude' };
+  var BADGE_TEXT = { openrouter: 'OpenRouter', gemini: 'Gemini', openai: 'OpenAI', anthropic: 'Claude', ollama: 'Ollama' };
 
   /* ------------------------------------------------------------ 상태 */
   var state = {
@@ -30,6 +30,7 @@
     cmpRun: null,
     synthAbort: null,
     synthRun: null,
+    rateLimited: {},
     ticker: null,
     lastAutoSave: 0,
     renamingId: null,
@@ -228,7 +229,14 @@
     });
     try { state.sbCollapsed = window.localStorage.getItem(JAI.STORAGE.SIDEBAR) === '1'; } catch (e) { state.sbCollapsed = false; }
     state.cmpSelection = Array.isArray(state.settings.cmpSelection) ? state.settings.cmpSelection.slice() : [];
+    var rl = lsGet('jai_ratelimit_v1', {});
+    state.rateLimited = {};
+    if (rl && typeof rl === 'object') {
+      Object.keys(rl).forEach(function (k) { if (Number(rl[k]) > Date.now()) state.rateLimited[k] = Number(rl[k]); });
+    }
+    state.cmpSelection = state.cmpSelection.filter(function (m) { return rateLimitLeft(m.provider, m.model) <= 0; });
   }
+  function saveRateLimited() { lsSet('jai_ratelimit_v1', state.rateLimited); }
 
   /* ------------------------------------------------------------ 공통 유틸 */
   function findSession(id) {
@@ -371,7 +379,7 @@
     el.sbPresets.hidden = state.mode !== 'compare';
     el.trashBtn.hidden = state.trash.length === 0;
     el.trashCount.textContent = String(state.trash.length);
-    el.keyStatusMini.textContent = configuredProviders().length + '/4';
+    el.keyStatusMini.textContent = configuredProviders().length + '/' + JAI.PROVIDER_IDS.length;
 
     updateTopbar();
   }
@@ -688,6 +696,7 @@
     var usable = [];
     var skipped = [];
     wanted.forEach(function (m) {
+      if (rateLimitLeft(m.provider, m.model) > 0) return;
       if (state.keys[m.provider]) {
         if (!isSelected(m.provider, m.model) && usable.length < JAI.MAX_COMPARE) usable.push(m);
       } else if (skipped.indexOf(m.provider) === -1) {
@@ -716,7 +725,7 @@
     var html = '';
     JAI.PROVIDER_IDS.forEach(function (p) {
       var on = !!state.keys[p];
-      html += '<button type="button" class="prov-pill ' + (on ? 'on' : 'off') + '" data-open-settings="1" title="' + (on ? '연결됨 · ' + esc(state.settings.models[p]) : '키 없음 · 눌러서 설정') + '"><span class="dot"></span>' + esc(BADGE_TEXT[p]) + ' ' + (on ? '연결됨' : '키 없음') + '</button>';
+      html += '<button type="button" class="prov-pill ' + (on ? 'on' : 'off') + '" data-open-settings="1" title="' + (on ? '연결됨 · ' + esc(state.settings.models[p]) : (p === 'ollama' ? '로컬 연결 전 · 눌러서 설정' : '키 없음 · 눌러서 설정')) + '"><span class="dot"></span>' + esc(BADGE_TEXT[p]) + ' ' + (on ? '연결됨' : (p === 'ollama' ? '로컬 연결 전' : '키 없음')) + '</button>';
     });
     container.innerHTML = html;
   }
@@ -852,12 +861,16 @@
 
   function pickChipHtml(r, hasKey) {
     var checked = isSelected(r.provider, r.id);
-    return '<label class="chip' + (checked ? ' on' : '') + (hasKey ? '' : ' disabled') + '">' +
-      '<input type="checkbox" data-pick="1" data-provider="' + r.provider + '" data-model="' + esc(r.id) + '"' + (checked ? ' checked' : '') + (hasKey ? '' : ' disabled') + '>' +
+    var coolMs = rateLimitLeft(r.provider, r.id);
+    var disabled = !hasKey || coolMs > 0;
+    var coolTag = coolMs > 0 ? '<span class="chip-tag" title="429 한도 초과 쿨다운">한도 ' + Math.ceil(coolMs / 60000) + '분</span>' : '';
+    return '<label class="chip' + (checked ? ' on' : '') + (disabled ? ' disabled' : '') + '">' +
+      '<input type="checkbox" data-pick="1" data-provider="' + r.provider + '" data-model="' + esc(r.id) + '"' + (checked ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' +
       '<span class="chip-ic" aria-hidden="true">' + JAI.modelBrandIconSvg(r.provider, r.id, 14) + '</span>' +
       '<span class="chip-name">' + esc(r.id) + '</span>' +
       (r.routedOr ? '<span class="chip-or" title="OpenRouter 경유 · OpenRouter 키로 결제">OR</span>' : '') +
       (r.tag ? '<span class="chip-tag' + (r.free ? ' free' : '') + '">' + esc(r.tag) + '</span>' : '') +
+      coolTag +
       '</label>';
   }
 
@@ -867,7 +880,7 @@
       var p = g.provider;
       var hasKey = !!state.keys[p];
       html += '<div class="pick-group"><div class="pick-head"><span class="pick-ic" aria-hidden="true">' + JAI.providerIconSvg(p, 14) + '</span>' + badgeHtml(p) +
-        (hasKey ? '<span class="pick-ok">● 연결됨 · 기본 ' + esc(state.settings.models[p]) + '</span>' : '<span class="pick-off">키 없음 — ⚙ API 설정에서 연결</span>') +
+        (hasKey ? '<span class="pick-ok">● 연결됨 · 기본 ' + esc(state.settings.models[p]) + '</span>' : '<span class="pick-off">' + (p === 'ollama' ? '로컬 연결 전' : '키 없음') + ' — ⚙ API 설정에서 연결</span>') +
         '</div><div class="pick-chips">';
       g.rows.forEach(function (r) { html += pickChipHtml(r, hasKey); });
       html += '</div></div>';
@@ -896,6 +909,7 @@
       '</header>' +
       '<div class="cmp-card-body md" data-body>' + body + '</div>' +
       (res.status === 'error' && res.error ? '<div class="msg-error">' + esc(res.error) + '</div>' : '') +
+      (res.autoExcluded ? '<div class="msg-stopped">⚠ 429 한도 초과로 비교에서 자동 제외했어요 · 10분 뒤 다시 선택할 수 있어요</div>' : '') +
       '<footer class="cmp-card-foot"><span class="cmp-stat" data-stat>' + stat + '</span>' +
         '<div class="cmp-card-actions">' +
           '<button type="button" class="btn xs" data-act="cmp-copy" data-key="' + esc(res.resKey) + '"' + (hasText ? '' : ' disabled') + '>복사</button>' +
@@ -1178,6 +1192,7 @@
         });
       } catch (e) {
         if (e && e.name === 'AbortError') throw e;
+        if (provider === 'ollama') throw new Error('Ollama 연결 실패 · `ollama serve` 실행 및 OLLAMA_ORIGINS=https://jaeyunhandsome.github.io 설정을 확인하세요 (' + (e && e.message ? e.message : e) + ')');
         throw new Error('네트워크 오류 · 인터넷 연결 또는 CORS 차단을 확인하세요 (' + (e && e.message ? e.message : e) + ')');
       }
       if (res.ok) break;
@@ -1388,14 +1403,45 @@
     return msgs;
   }
 
+  /* 429 / 요청 한도·할당량 초과 감지 → 비교 선택에서 자동 제외 + 10분 쿨다운 */
+  var RATE_LIMIT_MS = 10 * 60 * 1000;
+  function isRateLimitError(err) {
+    if (!err) return false;
+    if (err.status === 429) return true;
+    var msg = String(err.message || err || '');
+    return /\b429\b|rate[\s_-]?limit|too many requests|요청 한도|할당량|quota[\s_-]?exceeded|provider returned error/i.test(msg) && /429|한도|할당량|rate|quota|too many/i.test(msg);
+  }
+  function rateLimitLeft(provider, model) {
+    var until = state.rateLimited[provider + '|' + model] || 0;
+    return Math.max(0, until - Date.now());
+  }
+  function markRateLimited(provider, model) {
+    state.rateLimited[provider + '|' + model] = Date.now() + RATE_LIMIT_MS;
+    saveRateLimited();
+    var before = state.cmpSelection.length;
+    state.cmpSelection = state.cmpSelection.filter(function (m) {
+      return !(m.provider === provider && m.model === model);
+    });
+    if (state.cmpSelection.length !== before) {
+      syncSelectionToSession();
+      saveSettings();
+    }
+  }
+
   function finishCompareResult(session, round, res, err) {
     var aborted = !!err && err.name === 'AbortError';
     res.elapsedMs = Date.now() - (res.startedAt || Date.now());
     res.chars = (res.text || '').length;
     res.tokens = JAI.estimateTokens(res.text);
+    var rateLimited = !aborted && !!err && isRateLimitError(err);
     if (aborted) res.status = 'stopped';
     else if (err) { res.status = 'error'; res.error = err.message || String(err); }
     else res.status = 'done';
+    if (rateLimited) {
+      res.autoExcluded = true;
+      markRateLimited(res.provider, res.model);
+      showToast('429 한도 초과 — ' + (BADGE_TEXT[res.provider] || res.provider) + ' · ' + res.model + ' 을(를) 비교에서 자동 제외했어요 (10분 쿨다운)', { ms: 5500 });
+    }
     delete state.cmpAborts[res.resKey];
     var any = false;
     (round.results || []).forEach(function (r) { if (r.status === 'streaming') any = true; });
@@ -1403,7 +1449,7 @@
     session.updatedAt = Date.now();
     saveSessions();
     if (state.mode === 'compare' && state.active.compare === session.id) {
-      updateCompareCard(round, res);
+      if (rateLimited) renderCompare(); else updateCompareCard(round, res);
       if (!any) renderCompareRounds(); else updateSynthArea(round);
     }
     renderSidebar();
@@ -1774,9 +1820,9 @@
       html += '<div class="prov-card" data-prov="' + p + '">' +
         '<div class="prov-head"><span class="prov-head-ic" aria-hidden="true">' + JAI.providerIconSvg(p, 15) + '</span>' + badgeHtml(p) + '<span class="prov-desc">' + esc(pr.desc) + '</span>' +
         '<span class="prov-status' + (key ? ' on' : '') + '" id="pst-' + p + '">' + (key ? '● 연결됨 · ' + esc(JAI.keyMask(key)) : '○ 미연결') + '</span></div>' +
-        '<div class="key-head"><label class="key-label" for="key-' + p + '">API 키</label>' +
-        '<a class="key-issue" href="' + esc(pr.keyUrl) + '" target="_blank" rel="noopener noreferrer" data-issue="' + p + '" title="' + esc(BADGE_TEXT[p]) + ' 키 발급 페이지 새 창으로 열기">키 발급 ↗</a></div>' +
-        '<div class="key-row"><input type="password" class="key-input" id="key-' + p + '" value="' + esc(key) + '" placeholder="' + esc(pr.keyPlaceholder) + '" autocomplete="off" spellcheck="false" aria-label="' + esc(BADGE_TEXT[p]) + ' API 키">' +
+        '<div class="key-head"><label class="key-label" for="key-' + p + '">' + (p === 'ollama' ? '로컬 주소 (선택)' : 'API 키') + '</label>' +
+        '<a class="key-issue" href="' + esc(pr.keyUrl) + '" target="_blank" rel="noopener noreferrer" data-issue="' + p + '" title="' + esc(BADGE_TEXT[p]) + (p === 'ollama' ? ' 설치 페이지 새 창으로 열기' : ' 키 발급 페이지 새 창으로 열기') + '">' + (p === 'ollama' ? '무료 설치 ↗' : '키 발급 ↗') + '</a></div>' +
+        '<div class="key-row"><input type="' + (p === 'ollama' ? 'text' : 'password') + '" class="key-input" id="key-' + p + '" value="' + esc(key) + '" placeholder="' + esc(pr.keyPlaceholder) + '" autocomplete="off" spellcheck="false" aria-label="' + esc(BADGE_TEXT[p]) + (p === 'ollama' ? ' 로컬 주소' : ' API 키') + '">' +
         '<button type="button" class="icon-btn" data-eye="' + p + '" title="키 보기/숨기기" aria-label="API 키 보기">👁</button></div>' +
         '<div class="prov-actions">' +
           '<button type="button" class="btn sm primary" data-save="' + p + '">저장</button>' +
@@ -1821,6 +1867,7 @@
   function saveProviderKey(p) {
     var input = $('key-' + p);
     var v = input ? input.value.trim() : '';
+    if (!v && p === 'ollama') v = 'http://127.0.0.1:11434';
     if (!v) { setProvMsg(p, '키를 입력해 주세요.', 'err'); return; }
     state.keys[p] = v;
     saveKeys();
@@ -1854,6 +1901,7 @@
   async function testProviderKey(p) {
     var input = $('key-' + p);
     var key = (input ? input.value.trim() : '') || state.keys[p] || '';
+    if (!key && p === 'ollama') key = 'http://127.0.0.1:11434';
     if (!key) { setProvMsg(p, '먼저 키를 입력하고 저장해 주세요.', 'err'); return; }
     setProvMsg(p, '연결 확인 중…', '');
     var req = JAI.buildModelsRequest(p, key, { test: true });
@@ -1868,6 +1916,14 @@
       var json = null;
       try { json = JSON.parse(txt); } catch (e) { json = null; }
       var msg = '연결됨!';
+      if (p === 'ollama') {
+        state.keys.ollama = key;
+        saveKeys();
+        updateProviderStatus(p);
+        refreshModelViews();
+        var ol = JAI.parseModelList('ollama', json);
+        msg = '연결됨 · 로컬 무료 모델 ' + ol.length + '개' + (ol.length ? ' (' + ol[0].id + ')' : '') + ' · 자동 저장됨';
+      }
       if (p === 'openrouter') {
         var d = json && json.data ? json.data : {};
         if (d.limit !== null && d.limit !== undefined) msg = '연결됨 · 사용량 $' + (Number(d.usage) || 0).toFixed(2) + ' / 한도 $' + Number(d.limit).toFixed(2);
@@ -1881,6 +1937,9 @@
       } else if (p === 'anthropic') {
         var al = JAI.parseModelList('anthropic', json);
         msg = '연결됨 · Claude API 응답 OK' + (al.length ? ' (' + al[0].id + ')' : '');
+      } else if (p === 'ollama') {
+        var ol = JAI.parseModelList('ollama', json);
+        msg = '연결됨 · 로컬 무료 모델 ' + ol.length + '개' + (ol.length ? ' (' + ol[0].id + ')' : '');
       }
       setProvMsg(p, msg, 'ok');
     } catch (e) {
@@ -1891,6 +1950,7 @@
   async function loadProviderModels(p) {
     var input = $('key-' + p);
     var key = (input ? input.value.trim() : '') || state.keys[p] || '';
+    if (!key && p === 'ollama') key = 'http://127.0.0.1:11434';
     if (!key) { setProvMsg(p, '키를 먼저 입력하거나 저장해 주세요.', 'err'); return; }
     setProvMsg(p, '모델 목록 불러오는 중…', '');
     var req = JAI.buildModelsRequest(p, key, {});
