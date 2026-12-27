@@ -1,0 +1,1133 @@
+/* JaeyunAI core.js — pure logic (DOM 없음). window.JAI 로 노출.
+ * 브라우저(app.js)와 QuickJS 테스트(tools/test_jaeyunai.py)가 함께 사용한다.
+ *  - 제공사 메타데이터(OpenRouter · Gemini · OpenAI · Anthropic)
+ *  - 요청 빌더(채팅/모델 목록) · 모델 목록 파서 · 에러 정리
+ *  - SSE 스트림 디코더(4개 제공사)
+ *  - 백업(API 키 절대 제외) · 세션 검색 · 휴지통 정리
+ *  - Markdown + KaTeX 수식 + 코드 블록 렌더러(XSS 안전)
+ */
+(function (root) {
+  'use strict';
+
+  /* ------------------------------------------------------------------ 상수 */
+  var STORAGE = {
+    KEYS: 'jai_keys_v1',
+    SESSIONS: 'jai_sessions_v1',
+    SETTINGS: 'jai_settings_v1',
+    TRASH: 'jai_trash_v1',
+    ACTIVE: 'jai_active_v1',
+    SIDEBAR: 'jai_sidebar_v1'
+  };
+  var APP_ID = 'jaeyunai';
+  var BACKUP_VERSION = 1;
+  var TRASH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+  var MAX_COMPARE = 4;
+  var MIN_COMPARE = 2;
+  var ANTHROPIC_VERSION = '2026-10-21';
+  var ANTHROPIC_MAX_TOKENS = 16384;
+
+  var PROVIDER_IDS = ['openrouter', 'gemini', 'openai', 'anthropic'];
+
+  var PROVIDERS = {
+    openrouter: {
+      id: 'openrouter',
+      label: 'OpenRouter',
+      short: 'OR',
+      badge: 'openrouter',
+      desc: '키 1개로 GPT·Claude·Gemini·DeepSeek·Llama·Solar 등 500+ 모델',
+      defaultModel: 'openrouter/free',
+      keyPlaceholder: 'sk-or-v1-…',
+      keyUrl: 'https://openrouter.ai/keys',
+      keyUrlLabel: 'openrouter.ai/keys',
+      note: '무료 모델(:free · openrouter/free)은 비용 없이 체험할 수 있어요. 유료 모델은 OpenRouter 크레딧에서 차감됩니다.',
+      presets: [
+        { id: 'openrouter/free', label: 'openrouter/free', tag: '무료' },
+        { id: 'openrouter/auto', label: 'openrouter/auto', tag: '자동' },
+        { id: 'openai/gpt-6.3-astra', label: 'OpenAI GPT-6.3 Astra' },
+        { id: 'anthropic/claude-sonnet-5.6', label: 'Claude Sonnet 5.6' },
+        { id: 'google/gemini-4-neon', label: 'Gemini 4 Neon' },
+        { id: 'deepseek/deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash' },
+        { id: 'meta-llama/llama-4-maverick', label: 'Llama 4 Maverick' },
+        { id: 'upstage/solar-pro4', label: 'Solar Pro 4' },
+        { id: 'prime-intellect/intellect-4:free', label: 'INTELLECT-4', tag: '무료' },
+        { id: 'google/gemma-4-31b-it:free', label: 'Gemma 4 31B', tag: '무료' },
+        { id: 'nvidia/nemotron-3.5-super-vl:free', label: 'Nemotron 3.5 Super VL', tag: '무료' },
+        { id: 'openai/gpt-4o-mini', label: 'GPT-4o mini' }
+      ]
+    },
+    gemini: {
+      id: 'gemini',
+      label: 'Gemini',
+      short: 'GM',
+      badge: 'gemini',
+      desc: 'Google AI Studio 키 하나로 Gemini 3.5 Flash‑Lite · Gemini 4 시리즈',
+      defaultModel: 'gemini-3.5-flash-lite',
+      keyPlaceholder: 'AIza…',
+      keyUrl: 'https://aistudio.google.com/app/apikey',
+      keyUrlLabel: 'aistudio.google.com/app/apikey',
+      note: '2.5 Flash 는 2026년 12월 1일부로 deprecated → 기본 모델은 gemini-3.5-flash-lite 를 써요.',
+      presets: [
+        { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash‑Lite', tag: '기본' },
+        { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
+        { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
+        { id: 'gemini-4-neon', label: 'Gemini 4 Neon' },
+        { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
+        { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon' },
+        { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash‑Lite' }
+      ]
+    },
+    openai: {
+      id: 'openai',
+      label: 'ChatGPT (OpenAI)',
+      short: 'GPT',
+      badge: 'openai',
+      desc: 'OpenAI Platform 키로 GPT‑6.3 Astra · GPT‑6.2 Sol · GPT‑6 Luna',
+      defaultModel: 'gpt-6.2-sol',
+      keyPlaceholder: 'sk-proj-…',
+      keyUrl: 'https://platform.openai.com/api-keys',
+      keyUrlLabel: 'platform.openai.com/api-keys',
+      note: 'GPT‑6 · GPT‑5 처럼 자체 추론을 쓰는 모델에는 temperature 를 보내지 않아요(거부 방지).',
+      presets: [
+        { id: 'gpt-6.2-sol', label: 'GPT‑6.2 Sol', tag: '기본' },
+        { id: 'gpt-6.3-astra', label: 'GPT‑6.3 Astra', tag: '플래그십' },
+        { id: 'gpt-6.1-terra', label: 'GPT‑6.1 Terra' },
+        { id: 'gpt-6-luna', label: 'GPT‑6 Luna', tag: '저렴' },
+        { id: 'gpt-4o-mini', label: 'GPT‑4o mini' }
+      ]
+    },
+    anthropic: {
+      id: 'anthropic',
+      label: 'Claude (Anthropic)',
+      short: 'CL',
+      badge: 'claude',
+      desc: 'Anthropic Console 키로 Claude Sonnet 5.6 · Opus 5.6 · Haiku 5.5',
+      defaultModel: 'claude-sonnet-5-6',
+      keyPlaceholder: 'sk-ant-api03-…',
+      keyUrl: 'https://console.anthropic.com/settings/keys',
+      keyUrlLabel: 'console.anthropic.com/settings/keys',
+      note: '브라우저에서 직접 호출하려면 anthropic-dangerous-direct-browser-access: true 헤더가 필요해요(서버 없이 내 키로 브라우저에서 바로 부를 때 Anthropic 이 요구하는 공식 헤더).',
+      presets: [
+        { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', tag: '기본' },
+        { id: 'claude-opus-5-6', label: 'Claude Opus 5.6' },
+        { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
+        { id: 'claude-fable-5-2', label: 'Claude Fable 5.2' }
+      ]
+    }
+  };
+
+  /* 무료 여부(배지 표시용) */
+  function isFreeModel(provider, model) {
+    var m = String(model || '');
+    if (provider === 'openrouter') {
+      return m === 'openrouter/free' || /:free$/i.test(m);
+    }
+    return false;
+  }
+
+  /* ----------------------------------------------------------- 설정 · 저장 */
+  function defaultSettings() {
+    return {
+      systemPrompt: '',
+      temperature: 0.7,
+      models: {
+        openrouter: PROVIDERS.openrouter.defaultModel,
+        gemini: PROVIDERS.gemini.defaultModel,
+        openai: PROVIDERS.openai.defaultModel,
+        anthropic: PROVIDERS.anthropic.defaultModel
+      },
+      customModels: {},
+      modelLists: {},
+      cmpSelection: []
+    };
+  }
+
+  function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
+
+  function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
+
+  function normalizeSettings(raw) {
+    var out = defaultSettings();
+    if (!raw || typeof raw !== 'object') return out;
+    if (typeof raw.systemPrompt === 'string') out.systemPrompt = raw.systemPrompt.slice(0, 8000);
+    if (typeof raw.temperature === 'number' && isFinite(raw.temperature)) out.temperature = clamp(Math.round(raw.temperature * 100) / 100, 0, 2);
+    if (raw.models && typeof raw.models === 'object') {
+      PROVIDER_IDS.forEach(function (p) {
+        var m = raw.models[p];
+        if (typeof m === 'string' && m.trim()) out.models[p] = m.trim().slice(0, 160);
+      });
+    }
+    if (raw.customModels && typeof raw.customModels === 'object') {
+      PROVIDER_IDS.forEach(function (p) {
+        var m = raw.customModels[p];
+        if (typeof m === 'string' && m.trim()) out.customModels[p] = m.trim().slice(0, 160);
+      });
+    }
+    if (raw.modelLists && typeof raw.modelLists === 'object') {
+      PROVIDER_IDS.forEach(function (p) {
+        var list = raw.modelLists[p];
+        if (Array.isArray(list)) {
+          var clean = [];
+          var seen = {};
+          for (var i = 0; i < list.length && clean.length < 800; i++) {
+            var it = list[i];
+            if (!it || typeof it.id !== 'string' || !it.id || seen[it.id]) continue;
+            seen[it.id] = true;
+            clean.push({ id: it.id.slice(0, 200), name: String(it.name || it.id).slice(0, 200), tag: typeof it.tag === 'string' ? it.tag.slice(0, 12) : undefined });
+          }
+          out.modelLists[p] = clean;
+        }
+      });
+    }
+    if (Array.isArray(raw.cmpSelection)) {
+      var sel = [];
+      var seen2 = {};
+      for (var j = 0; j < raw.cmpSelection.length && sel.length < MAX_COMPARE; j++) {
+        var s = raw.cmpSelection[j];
+        if (!s || PROVIDER_IDS.indexOf(s.provider) === -1 || typeof s.model !== 'string' || !s.model) continue;
+        var k = s.provider + '|' + s.model;
+        if (seen2[k]) continue;
+        seen2[k] = true;
+        sel.push({ provider: s.provider, model: s.model.slice(0, 200) });
+      }
+      out.cmpSelection = sel;
+    }
+    return out;
+  }
+
+  function modelOptions(provider, settings) {
+    /* 제공사별 모델 후보: 프리셋 + 설정된 모델 + 불러온 목록 + 직접 입력 */
+    var p = PROVIDERS[provider];
+    if (!p) return [];
+    var list = [];
+    var seen = {};
+    function add(id, label, tag) {
+      if (!id || seen[id]) return;
+      seen[id] = true;
+      list.push({ id: id, label: label || id, tag: tag || '' });
+    }
+    var st = settings || defaultSettings();
+    if (st.models && st.models[provider]) add(st.models[provider], st.models[provider], '현재');
+    if (st.customModels && st.customModels[provider]) add(st.customModels[provider], st.customModels[provider], '직접');
+    p.presets.forEach(function (pr) { add(pr.id, pr.label, pr.tag || ''); });
+    var fetched = st.modelLists && st.modelLists[provider];
+    if (fetched && fetched.length) {
+      fetched.forEach(function (m) { add(m.id, m.name || m.id, m.tag || ''); });
+    }
+    return list;
+  }
+
+  /* ------------------------------------------------------------- 온도 · 비전 */
+  function allowsTemperature(provider, model) {
+    var m = String(model || '').toLowerCase();
+    if (provider === 'anthropic') return false;
+    if (provider === 'gemini') return !/gemini-(3\.[5-9]|[4-9])(?![0-9])/.test(m);
+    if (provider === 'openai') return !/^(gpt-6|gpt-5|o[1-9])/.test(m);
+    if (provider === 'openrouter') {
+      if (/^openrouter\//.test(m)) return false;
+      var bare = m.indexOf('/') >= 0 ? m.slice(m.indexOf('/') + 1) : m;
+      if (/^openai\//.test(m) && /^(gpt-6|gpt-5|o[1-9])/.test(bare)) return false;
+      if (/^anthropic\//.test(m) && /claude-(fable|mythos|opus|sonnet|haiku)-[5-9]/.test(bare)) return false;
+      if (/^google\//.test(m) && /gemini-(3\.[5-9]|[4-9])(?![0-9])/.test(bare)) return false;
+      return true;
+    }
+    return true;
+  }
+
+  function supportsVision(provider, model) {
+    var m = String(model || '').toLowerCase();
+    if (provider === 'gemini') return !/embedding|imagen|veo|tts|audio|live/.test(m);
+    if (provider === 'anthropic') return /claude/.test(m);
+    if (provider === 'openai') return /gpt-4|gpt-5|gpt-6|o[134]|chatgpt/.test(m);
+    if (provider === 'openrouter') {
+      if (/lyria|guard/.test(m)) return false;
+      if (/^upstage\/solar/.test(m)) return false;
+      if (/llama-3|deepseek-v3|deepseek-r1|qwen-2|gemma-2|gemma-3|mistral-small/.test(m) && !/vl|vision|pixtral|maverick|scout/.test(m)) return false;
+      return true;
+    }
+    return false;
+  }
+
+  /* --------------------------------------------------------------- 요청 빌더 */
+  function splitDataUrl(dataUrl) {
+    var s = String(dataUrl || '');
+    var m = /^data:([^;,]+);base64,(.*)$/.exec(s);
+    if (!m) return null;
+    return { mime: m[1], data: m[2] };
+  }
+
+  function textAttachBlock(att) {
+    var name = att && att.name ? att.name : '첨부';
+    return '\n\n--- 첨부 파일: ' + name + ' ---\n' + String(att && att.text != null ? att.text : '');
+  }
+
+  /* 내부 메시지 [{role, content, attachments?}] → 제공사 공통 정규화 */
+  function normalizeMessages(provider, model, messages, opts) {
+    opts = opts || {};
+    var vision = supportsVision(provider, model);
+    var out = [];
+    var list = Array.isArray(messages) ? messages : [];
+    for (var i = 0; i < list.length; i++) {
+      var msg = list[i];
+      if (!msg || (msg.role !== 'user' && msg.role !== 'assistant')) continue;
+      var text = String(msg.content == null ? '' : msg.content);
+      var images = [];
+      if (msg.role === 'user' && Array.isArray(msg.attachments)) {
+        var skipped = 0;
+        for (var a = 0; a < msg.attachments.length; a++) {
+          var att = msg.attachments[a];
+          if (!att) continue;
+          if (att.type === 'text') {
+            text += textAttachBlock(att);
+          } else if (att.type === 'image' && att.dataUrl) {
+            if (vision) {
+              var parts = splitDataUrl(att.dataUrl);
+              if (parts) images.push({ mime: parts.mime, data: parts.data, dataUrl: att.dataUrl });
+            } else {
+              skipped++;
+            }
+          }
+        }
+        if (skipped > 0) {
+          text += '\n\n(이미지 ' + skipped + '장 첨부 — 이 모델은 이미지 입력을 지원하지 않아 생략했어요.)';
+        }
+      }
+      if (msg.role === 'assistant' && !text.trim()) continue;
+      if (msg.role === 'user' && !text.trim() && images.length === 0) continue;
+      var prev = out.length ? out[out.length - 1] : null;
+      if (prev && prev.role === msg.role) {
+        prev.text = prev.text && text ? prev.text + '\n\n' + text : (prev.text || text);
+        prev.images = prev.images.concat(images);
+      } else {
+        out.push({ role: msg.role, text: text, images: images });
+      }
+    }
+    /* Anthropic 등은 첫 메시지가 user 여야 함 → 앞쪽 assistant 제거 */
+    while (out.length && out[0].role === 'assistant') out.shift();
+    return out;
+  }
+
+  function clampTemp(t) {
+    if (typeof t !== 'number' || !isFinite(t)) return 0.7;
+    return Math.round(clamp(t, 0, 2) * 100) / 100;
+  }
+
+  function openaiContent(m) {
+    if (!m.images.length) return m.text;
+    var arr = [];
+    if (m.text) arr.push({ type: 'text', text: m.text });
+    m.images.forEach(function (img) {
+      arr.push({ type: 'image_url', image_url: { url: img.dataUrl } });
+    });
+    return arr;
+  }
+
+  function geminiParts(m) {
+    var parts = [];
+    if (m.text) parts.push({ text: m.text });
+    m.images.forEach(function (img) {
+      parts.push({ inlineData: { mimeType: img.mime, data: img.data } });
+    });
+    return parts;
+  }
+
+  function anthropicContent(m) {
+    if (!m.images.length) return m.text;
+    var arr = [];
+    if (m.text) arr.push({ type: 'text', text: m.text });
+    m.images.forEach(function (img) {
+      arr.push({ type: 'image', source: { type: 'base64', media_type: img.mime, data: img.data } });
+    });
+    return arr;
+  }
+
+  function buildRequest(provider, opts) {
+    opts = opts || {};
+    var model = String(opts.model || '').trim();
+    var key = String(opts.key || '');
+    var system = typeof opts.systemPrompt === 'string' ? opts.systemPrompt.trim() : '';
+    var stream = opts.stream !== false;
+    var conv = normalizeMessages(provider, model, opts.messages, opts);
+    var withTemp = allowsTemperature(provider, model);
+    var temp = clampTemp(opts.temperature);
+
+    if (provider === 'openrouter' || provider === 'openai') {
+      var isOR = provider === 'openrouter';
+      var headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key };
+      if (isOR) {
+        headers['HTTP-Referer'] = 'https://jaeyunhandsome.github.io/jaeyunai/';
+        headers['X-Title'] = 'JaeyunAI';
+      }
+      var msgs = [];
+      if (system) msgs.push({ role: 'system', content: system });
+      conv.forEach(function (m) { msgs.push({ role: m.role, content: openaiContent(m) }); });
+      var body = { model: model, messages: msgs, stream: stream };
+      if (withTemp) body.temperature = temp;
+      return {
+        url: isOR ? 'https://openrouter.ai/api/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions',
+        method: 'POST',
+        headers: headers,
+        body: body
+      };
+    }
+
+    if (provider === 'gemini') {
+      var contents = conv.map(function (m) {
+        return { role: m.role === 'assistant' ? 'model' : 'user', parts: geminiParts(m) };
+      });
+      var gbody = { contents: contents };
+      if (system) gbody.systemInstruction = { parts: [{ text: system }] };
+      if (withTemp) gbody.generationConfig = { temperature: temp };
+      var gurl = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) +
+        (stream ? ':streamGenerateContent?alt=sse' : ':generateContent');
+      return {
+        url: gurl,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: gbody
+      };
+    }
+
+    if (provider === 'anthropic') {
+      var amsgs = conv.map(function (m) { return { role: m.role, content: anthropicContent(m) }; });
+      var abody = {
+        model: model,
+        max_tokens: opts.maxTokens || ANTHROPIC_MAX_TOKENS,
+        messages: amsgs,
+        stream: stream
+      };
+      if (system) abody.system = system;
+      return {
+        url: 'https://api.anthropic.com/v1/messages',
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': key,
+          'anthropic-version': ANTHROPIC_VERSION,
+          'anthropic-dangerous-direct-browser-access': 'true'
+        },
+        body: abody
+      };
+    }
+
+    throw new Error('알 수 없는 제공사: ' + provider);
+  }
+
+  /* 모델 목록 / 연결 테스트용 GET 요청 */
+  function buildModelsRequest(provider, key, opts) {
+    opts = opts || {};
+    var test = !!opts.test;
+    var k = String(key || '');
+    if (provider === 'openrouter') {
+      var h = { 'Authorization': 'Bearer ' + k, 'HTTP-Referer': 'https://jaeyunhandsome.github.io/jaeyunai/', 'X-Title': 'JaeyunAI' };
+      return {
+        url: test ? 'https://openrouter.ai/api/v1/key' : 'https://openrouter.ai/api/v1/models',
+        method: 'GET',
+        headers: h
+      };
+    }
+    if (provider === 'openai') {
+      return {
+        url: 'https://api.openai.com/v1/models',
+        method: 'GET',
+        headers: { 'Authorization': 'Bearer ' + k }
+      };
+    }
+    if (provider === 'gemini') {
+      return {
+        url: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=' + (test ? 1 : 1000),
+        method: 'GET',
+        headers: { 'x-goog-api-key': k }
+      };
+    }
+    if (provider === 'anthropic') {
+      return {
+        url: 'https://api.anthropic.com/v1/models?limit=' + (test ? 1 : 100),
+        method: 'GET',
+        headers: {
+          'x-api-key': k,
+          'anthropic-version': ANTHROPIC_VERSION,
+          'anthropic-dangerous-direct-browser-access': 'true'
+        }
+      };
+    }
+    throw new Error('알 수 없는 제공사: ' + provider);
+  }
+
+  /* ----------------------------------------------------------- 응답 파서들 */
+  function openaiChatish(id) {
+    if (!/^(gpt-|o[1-9]|chatgpt-)/.test(id)) return false;
+    if (/embed|tts|whisper|dall|image|audio|realtime|moderation|transcribe|sora|search|codex|instruct|guard|cyber|computer-use|deep-research/.test(id)) return false;
+    return true;
+  }
+
+  function geminiChatish(m) {
+    var name = String(m && m.name || '');
+    if (!/^models\/gemini-/.test(name)) return false;
+    var methods = m.supportedGenerationMethods || [];
+    if (methods.indexOf('generateContent') === -1) return false;
+    if (/(tts|live|image|embedding|aqa|audio|robotics|computer-use|veo|imagen)/i.test(name)) return false;
+    return true;
+  }
+
+  function parseModelList(provider, json) {
+    var out = [];
+    var seen = {};
+    function add(id, name, tag) {
+      if (!id || seen[id]) return;
+      seen[id] = true;
+      var item = { id: String(id), name: String(name || id) };
+      if (tag) item.tag = tag;
+      out.push(item);
+    }
+    if (!json || typeof json !== 'object') return out;
+    if (provider === 'openrouter') {
+      (json.data || []).forEach(function (m) {
+        if (!m || !m.id) return;
+        var arch = m.architecture || {};
+        if (arch.output_modalities && arch.output_modalities.indexOf('text') === -1) return;
+        var pricing = m.pricing || {};
+        var free = m.id === 'openrouter/free' || /:free$/i.test(m.id) ||
+          (String(pricing.prompt) === '0' && String(pricing.completion) === '0');
+        add(m.id, m.name || m.id, free ? '무료' : '');
+      });
+    } else if (provider === 'openai') {
+      (json.data || []).forEach(function (m) {
+        if (!m || !m.id) return;
+        if (openaiChatish(m.id)) add(m.id, m.id, '');
+      });
+    } else if (provider === 'gemini') {
+      (json.models || []).forEach(function (m) {
+        if (!geminiChatish(m)) return;
+        var id = String(m.name).replace(/^models\//, '');
+        add(id, m.displayName || id, '');
+      });
+    } else if (provider === 'anthropic') {
+      (json.data || []).forEach(function (m) {
+        if (!m || !m.id) return;
+        add(m.id, m.display_name || m.id, '');
+      });
+    }
+    return out;
+  }
+
+  function extractErrorMessage(obj) {
+    if (!obj) return '';
+    if (typeof obj === 'string') return obj;
+    if (typeof obj.error === 'string') return obj.error;
+    if (obj.error && typeof obj.error === 'object') {
+      return String(obj.error.message || obj.error.msg || obj.error.type || obj.error.code || JSON.stringify(obj.error)).slice(0, 500);
+    }
+    if (typeof obj.message === 'string') return obj.message;
+    if (typeof obj.detail === 'string') return obj.detail;
+    return '';
+  }
+
+  function parseError(status, bodyText) {
+    var detail = '';
+    var text = String(bodyText == null ? '' : bodyText);
+    try {
+      var obj = JSON.parse(text);
+      detail = extractErrorMessage(obj);
+      if (!detail && Array.isArray(obj) && obj[0]) detail = extractErrorMessage(obj[0]);
+    } catch (e) {
+      detail = text.replace(/\s+/g, ' ').trim().slice(0, 300);
+    }
+    var st = Number(status) || 0;
+    var friendly;
+    if (st === 0) friendly = '네트워크 오류예요. 인터넷 연결과 CORS 설정을 확인하세요.';
+    else if (st === 400) friendly = '요청이 거부됐어요. 모델 ID와 설정을 확인하세요.';
+    else if (st === 401 || st === 403) friendly = 'API 키가 올바르지 않거나 권한이 없어요. ⚙ API 설정에서 키를 확인하세요.';
+    else if (st === 402) friendly = '크레딧이 부족해요. 제공사 잔액을 확인하세요.';
+    else if (st === 404) friendly = '모델을 찾을 수 없어요. 모델 ID를 확인하거나 모델 목록을 다시 불러오세요.';
+    else if (st === 429) friendly = '요청 한도(속도·할당량)를 초과했어요. 잠시 후 다시 시도하세요.';
+    else if (st >= 500) friendly = '제공사 서버 오류예요. 잠시 후 다시 시도하세요.';
+    else friendly = '요청에 실패했어요.';
+    var summary = friendly + (st ? ' (' + st + (detail ? ' · ' + detail : '') + ')' : (detail ? ' (' + detail + ')' : ''));
+    return { status: st, detail: detail, friendly: friendly, summary: summary };
+  }
+
+  function retryWithoutTemperature(status, bodyText) {
+    return Number(status) === 400 && /temperature|top_p|top_k|sampling/i.test(String(bodyText || ''));
+  }
+
+  /* ------------------------------------------------------------ SSE 디코더 */
+  function createSSEDecoder(provider) {
+    var buf = '';
+    var state = { usage: null, stopReason: null, model: null, error: null, done: false };
+
+    function usageEvent(u) {
+      if (!u) return null;
+      state.usage = u;
+      return { type: 'usage', usage: u };
+    }
+
+    function handleData(data) {
+      if (provider === 'openai' || provider === 'openrouter') {
+        var trimmed = data.trim();
+        if (trimmed === '[DONE]') { state.done = true; return [{ type: 'done' }]; }
+        var obj;
+        try { obj = JSON.parse(trimmed); } catch (e) { return []; }
+        if (obj.error) {
+          var msg1 = extractErrorMessage(obj) || 'Stream error';
+          state.error = msg1;
+          return [{ type: 'error', message: msg1 }];
+        }
+        var events = [];
+        if (obj.model) state.model = obj.model;
+        if (obj.usage) {
+          var ue = usageEvent({
+            prompt_tokens: obj.usage.prompt_tokens,
+            completion_tokens: obj.usage.completion_tokens,
+            total_tokens: obj.usage.total_tokens
+          });
+          if (ue) events.push(ue);
+        }
+        var choice = obj.choices && obj.choices[0];
+        if (choice) {
+          var delta = choice.delta || choice.message || {};
+          if (typeof delta.reasoning === 'string' && delta.reasoning) events.push({ type: 'reasoning', text: delta.reasoning });
+          if (typeof delta.content === 'string' && delta.content) events.push({ type: 'text', text: delta.content });
+          if (choice.finish_reason) state.stopReason = choice.finish_reason;
+        }
+        return events;
+      }
+
+      if (provider === 'gemini') {
+        var g;
+        try { g = JSON.parse(data.trim()); } catch (e2) { return []; }
+        if (g.error) {
+          var msg2 = extractErrorMessage(g) || 'Gemini error';
+          state.error = msg2;
+          return [{ type: 'error', message: msg2 }];
+        }
+        var evs = [];
+        if (g.modelVersion) state.model = g.modelVersion;
+        var cand = g.candidates && g.candidates[0];
+        if (cand) {
+          var parts = (cand.content && cand.content.parts) || [];
+          for (var p = 0; p < parts.length; p++) {
+            var part = parts[p];
+            if (!part) continue;
+            if (part.thought) {
+              if (typeof part.text === 'string' && part.text) evs.push({ type: 'reasoning', text: part.text });
+              continue;
+            }
+            if (typeof part.text === 'string' && part.text) evs.push({ type: 'text', text: part.text });
+          }
+          if (cand.finishReason) state.stopReason = cand.finishReason;
+        } else if (g.promptFeedback && g.promptFeedback.blockReason) {
+          var bm = '응답이 안전 필터에 의해 차단됐어요 (' + g.promptFeedback.blockReason + ')';
+          state.error = bm;
+          evs.push({ type: 'error', message: bm });
+        }
+        if (g.usageMetadata) {
+          var um = g.usageMetadata;
+          var ue2 = usageEvent({
+            prompt_tokens: um.promptTokenCount,
+            completion_tokens: um.candidatesTokenCount,
+            total_tokens: um.totalTokenCount
+          });
+          if (ue2) evs.push(ue2);
+        }
+        return evs;
+      }
+
+      if (provider === 'anthropic') {
+        var a;
+        try { a = JSON.parse(data.trim()); } catch (e3) { return []; }
+        var out = [];
+        var t = a.type;
+        if (t === 'message_start') {
+          if (a.message) {
+            state.model = a.message.model || state.model;
+            if (a.message.usage) {
+              var ue3 = usageEvent({
+                prompt_tokens: a.message.usage.input_tokens,
+                completion_tokens: a.message.usage.output_tokens,
+                total_tokens: (a.message.usage.input_tokens || 0) + (a.message.usage.output_tokens || 0)
+              });
+              if (ue3) out.push(ue3);
+            }
+          }
+        } else if (t === 'content_block_start') {
+          var cb = a.content_block || {};
+          if (cb.type === 'text' && typeof cb.text === 'string' && cb.text) out.push({ type: 'text', text: cb.text });
+        } else if (t === 'content_block_delta') {
+          var d = a.delta || {};
+          if (d.type === 'text_delta' && typeof d.text === 'string' && d.text) out.push({ type: 'text', text: d.text });
+          else if (d.type === 'thinking_delta' && typeof d.thinking === 'string' && d.thinking) out.push({ type: 'reasoning', text: d.thinking });
+        } else if (t === 'message_delta') {
+          if (a.delta && a.delta.stop_reason) state.stopReason = a.delta.stop_reason;
+          if (a.usage) {
+            var prevU = state.usage || {};
+            var ue4 = usageEvent({
+              prompt_tokens: prevU.prompt_tokens,
+              completion_tokens: a.usage.output_tokens,
+              total_tokens: (prevU.prompt_tokens || 0) + (a.usage.output_tokens || 0)
+            });
+            if (ue4) out.push(ue4);
+          }
+        } else if (t === 'message_stop') {
+          state.done = true;
+          out.push({ type: 'done' });
+        } else if (t === 'error') {
+          var msg3 = extractErrorMessage(a) || 'Anthropic error';
+          state.error = msg3;
+          out.push({ type: 'error', message: msg3 });
+        }
+        return out;
+      }
+      return [];
+    }
+
+    function processLine(line) {
+      if (!line) return [];
+      if (line.charAt(0) === ':') return []; /* 주석·keep-alive */
+      if (line.indexOf('data:') === 0) {
+        var data = line.slice(5);
+        if (data.charAt(0) === ' ') data = data.slice(1);
+        return handleData(data);
+      }
+      /* event: / id: / retry: 줄은 JSON.type 으로 처리하므로 무시 */
+      return [];
+    }
+
+    function feed(chunk) {
+      var events = [];
+      buf += String(chunk == null ? '' : chunk);
+      var idx;
+      while ((idx = buf.indexOf('\n')) >= 0) {
+        var line = buf.slice(0, idx);
+        if (line.charAt(line.length - 1) === '\r') line = line.slice(0, -1);
+        buf = buf.slice(idx + 1);
+        var evs = processLine(line);
+        if (evs.length) events = events.concat(evs);
+      }
+      return events;
+    }
+
+    function flush() {
+      var events = [];
+      if (buf.length) {
+        var line = buf;
+        if (line.charAt(line.length - 1) === '\r') line = line.slice(0, -1);
+        buf = '';
+        var evs = processLine(line);
+        if (evs.length) events = events.concat(evs);
+      }
+      return events;
+    }
+
+    return { feed: feed, flush: flush, state: state };
+  }
+
+  /* ------------------------------------------------------------ Markdown */
+  function escapeHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function renderMath(tex, display, opts) {
+    var t = String(tex == null ? '' : tex).trim();
+    if (opts && typeof opts.math === 'function') {
+      try {
+        var html = opts.math(t, !!display);
+        if (typeof html === 'string' && html) {
+          return '<span class="math' + (display ? ' math-display' : '') + '">' + html + '</span>';
+        }
+      } catch (e) { /* KaTeX 실패 → 원문 표시 */ }
+    }
+    return '<code class="math-raw' + (display ? ' math-display' : '') + '">' +
+      escapeHtml(display ? '$$' + t + '$$' : '$' + t + '$') + '</code>';
+  }
+
+  function codeBlockHtml(lang, code, open) {
+    var safeLang = escapeHtml(String(lang || '').replace(/[^\w#+.\-]/g, '').slice(0, 24));
+    return '<div class="code-block' + (open ? ' code-open' : '') + '">' +
+      '<div class="code-head"><span class="code-lang">' + (safeLang || 'code') + '</span>' +
+      '<button type="button" class="code-copy" data-copy-code="1">복사</button></div>' +
+      '<pre><code>' + escapeHtml(code) + '</code></pre></div>';
+  }
+
+  function protectInline(raw, tokens) {
+    var s = String(raw);
+    /* 1) 인라인 코드 `...` */
+    s = s.replace(/`([^`\n]+)`/g, function (m, code) {
+      tokens.push({ kind: 'code', text: code });
+      return '\u0000T' + (tokens.length - 1) + '\u0000';
+    });
+    /* 2) 수식: $$...$$, \[...\], \(...\), $...$ */
+    s = s.replace(/\$\$([\s\S]+?)\$\$/g, function (m, tex) {
+      tokens.push({ kind: 'math', text: tex, display: true });
+      return '\u0000T' + (tokens.length - 1) + '\u0000';
+    });
+    s = s.replace(/\\\[([\s\S]+?)\\\]/g, function (m, tex) {
+      tokens.push({ kind: 'math', text: tex, display: true });
+      return '\u0000T' + (tokens.length - 1) + '\u0000';
+    });
+    s = s.replace(/\\\(([\s\S]+?)\\\)/g, function (m, tex) {
+      tokens.push({ kind: 'math', text: tex, display: false });
+      return '\u0000T' + (tokens.length - 1) + '\u0000';
+    });
+    s = s.replace(/\$([^$\n]+?)\$/g, function (m, tex) {
+      if (/^\s/.test(tex) || /\s$/.test(tex)) return m;
+      tokens.push({ kind: 'math', text: tex, display: false });
+      return '\u0000T' + (tokens.length - 1) + '\u0000';
+    });
+    return s;
+  }
+
+  function renderInline(raw, opts) {
+    var tokens = [];
+    var s = protectInline(String(raw == null ? '' : raw).replace(/\u0000/g, ''), tokens);
+    s = escapeHtml(s);
+    /* 링크: http(s) / mailto 만 허용 */
+    s = s.replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, function (m, label, url) {
+      var safe = url.replace(/&quot;/g, '%22').replace(/&#39;/g, '%27').replace(/&lt;/g, '%3C').replace(/&gt;/g, '%3E');
+      return '<a href="' + safe + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
+    });
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+    s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+    s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+    s = s.replace(/\u0000T(\d+)\u0000/g, function (m, n) {
+      var tk = tokens[Number(n)];
+      if (!tk) return '';
+      if (tk.kind === 'code') return '<code>' + escapeHtml(tk.text) + '</code>';
+      return renderMath(tk.text, tk.display, opts);
+    });
+    return s;
+  }
+
+  function renderMarkdown(src, opts) {
+    opts = opts || {};
+    var text = String(src == null ? '' : src).replace(/\u0000/g, '').replace(/\r\n?/g, '\n');
+    var lines = text.split('\n');
+    var out = [];
+    var i = 0;
+    while (i < lines.length) {
+      var line = lines[i];
+      var fence = /^\s{0,3}(```|~~~)\s*([^\s`]*)\s*$/.exec(line);
+      if (fence) {
+        var lang = fence[2] || '';
+        var codeLines = [];
+        i++;
+        var closed = false;
+        while (i < lines.length) {
+          if (/^\s{0,3}(```|~~~)\s*$/.test(lines[i])) { closed = true; i++; break; }
+          codeLines.push(lines[i]);
+          i++;
+        }
+        out.push(codeBlockHtml(lang, codeLines.join('\n'), !closed));
+        continue;
+      }
+      if (/^\s*$/.test(line)) { i++; continue; }
+      if (/^\s{0,3}([-*_])\s*(\1\s*){2,}$/.test(line)) { out.push('<hr>'); i++; continue; }
+      var h = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+      if (h) {
+        var lvl = Math.min(h[1].length + 1, 6);
+        out.push('<h' + lvl + '>' + renderInline(h[2], opts) + '</h' + lvl + '>');
+        i++;
+        continue;
+      }
+      if (/^\s{0,3}>\s?/.test(line)) {
+        var q = [];
+        while (i < lines.length && /^\s{0,3}>\s?/.test(lines[i])) {
+          q.push(lines[i].replace(/^\s{0,3}>\s?/, ''));
+          i++;
+        }
+        out.push('<blockquote>' + renderMarkdown(q.join('\n'), opts) + '</blockquote>');
+        continue;
+      }
+      var lm = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line);
+      if (lm) {
+        var ordered = /\d/.test(lm[2]);
+        var items = [];
+        while (i < lines.length) {
+          var m2 = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(lines[i]);
+          if (!m2) {
+            if (/^\s+\S/.test(lines[i]) && items.length) {
+              items[items.length - 1] += '\n' + lines[i].trim();
+              i++;
+              continue;
+            }
+            break;
+          }
+          if (/\d/.test(m2[2]) !== ordered) break;
+          items.push(m2[3]);
+          i++;
+        }
+        var tag = ordered ? 'ol' : 'ul';
+        var lis = [];
+        for (var k = 0; k < items.length; k++) lis.push('<li>' + renderInline(items[k], opts) + '</li>');
+        out.push('<' + tag + '>' + lis.join('') + '</' + tag + '>');
+        continue;
+      }
+      /* 문단 */
+      var para = [];
+      while (i < lines.length &&
+        !/^\s*$/.test(lines[i]) &&
+        !/^\s{0,3}(```|~~~)/.test(lines[i]) &&
+        !/^\s{0,3}#{1,6}\s/.test(lines[i]) &&
+        !/^\s{0,3}>\s?/.test(lines[i]) &&
+        !/^(\s*)([-*+]|\d+[.)])\s+/.test(lines[i]) &&
+        !/^\s{0,3}([-*_])\s*(\1\s*){2,}$/.test(lines[i])) {
+        para.push(lines[i]);
+        i++;
+      }
+      if (!para.length) { i++; continue; }
+      var pl = [];
+      for (var p = 0; p < para.length; p++) pl.push(renderInline(para[p], opts));
+      out.push('<p>' + pl.join('<br>') + '</p>');
+    }
+    return out.join('\n');
+  }
+
+  /* ------------------------------------------------------ 백업 · 세션 유틸 */
+  var SECRET_FIELD = /^(key|keys|apiKey|api_key|apikey|apiKeys|api_keys|secret|secrets|authorization|password|accessToken|refreshToken|authToken)$/i;
+
+  function stripSecrets(obj) {
+    if (Array.isArray(obj)) {
+      for (var i = 0; i < obj.length; i++) obj[i] = stripSecrets(obj[i]);
+      return obj;
+    }
+    if (obj && typeof obj === 'object') {
+      Object.keys(obj).forEach(function (k) {
+        if (SECRET_FIELD.test(k)) { delete obj[k]; return; }
+        obj[k] = stripSecrets(obj[k]);
+      });
+    }
+    return obj;
+  }
+
+  function cleanSession(s) {
+    if (!s || typeof s !== 'object') return null;
+    if (typeof s.id !== 'string' || !s.id) return null;
+    if (s.mode !== 'chat' && s.mode !== 'compare') return null;
+    var copy = clone(s);
+    stripSecrets(copy);
+    if (copy.mode === 'chat') {
+      copy.messages = Array.isArray(copy.messages) ? copy.messages : [];
+      copy.model = copy.model && typeof copy.model === 'object' ? { provider: copy.model.provider, model: copy.model.model } : null;
+    } else {
+      copy.rounds = Array.isArray(copy.rounds) ? copy.rounds : [];
+      copy.models = Array.isArray(copy.models) ? copy.models : [];
+    }
+    copy.title = typeof copy.title === 'string' && copy.title.trim() ? copy.title.slice(0, 120) : '새 대화';
+    copy.createdAt = Number(copy.createdAt) || Date.now();
+    copy.updatedAt = Number(copy.updatedAt) || copy.createdAt;
+    return copy;
+  }
+
+  function buildBackup(input) {
+    input = input || {};
+    var st = normalizeSettings(input.settings || {});
+    var sessions = [];
+    var src = Array.isArray(input.sessions) ? input.sessions : [];
+    for (var i = 0; i < src.length; i++) {
+      var c = cleanSession(src[i]);
+      if (c) sessions.push(c);
+    }
+    var trash = [];
+    var tsrc = Array.isArray(input.trash) ? input.trash : [];
+    for (var t = 0; t < tsrc.length; t++) {
+      var item = tsrc[t];
+      if (!item) continue;
+      var cs = cleanSession(item.session);
+      if (!cs) continue;
+      trash.push({ session: cs, deletedAt: Number(item.deletedAt) || Date.now() });
+    }
+    var out = {
+      app: APP_ID,
+      version: BACKUP_VERSION,
+      exportedAt: new Date(Number(input.now) || Date.now()).toISOString(),
+      settings: {
+        systemPrompt: st.systemPrompt,
+        temperature: st.temperature,
+        models: st.models,
+        customModels: st.customModels
+      },
+      sessions: sessions,
+      trash: trash
+    };
+    return stripSecrets(out);
+  }
+
+  function parseBackupImport(text) {
+    var obj;
+    try { obj = JSON.parse(String(text || '')); } catch (e) { throw new Error('JSON 파일을 읽을 수 없어요.'); }
+    if (!obj || typeof obj !== 'object' || obj.app !== APP_ID || typeof obj.version !== 'number') {
+      throw new Error('JaeyunAI 백업 파일이 아니에요.');
+    }
+    if (obj.version > BACKUP_VERSION) throw new Error('더 새로운 버전의 백업 파일이에요.');
+    var sessions = [];
+    var src = Array.isArray(obj.sessions) ? obj.sessions : [];
+    for (var i = 0; i < src.length; i++) {
+      var c = cleanSession(src[i]);
+      if (c) sessions.push(c);
+    }
+    var trash = [];
+    var tsrc = Array.isArray(obj.trash) ? obj.trash : [];
+    for (var t = 0; t < tsrc.length; t++) {
+      var item = tsrc[t];
+      if (!item) continue;
+      var cs = cleanSession(item.session);
+      if (cs) trash.push({ session: cs, deletedAt: Number(item.deletedAt) || Date.now() });
+    }
+    return {
+      settings: normalizeSettings(obj.settings || {}),
+      sessions: sessions,
+      trash: trash
+    };
+  }
+
+  function mergeSessions(existing, imported) {
+    var out = Array.isArray(existing) ? existing.slice() : [];
+    var byId = {};
+    for (var i = 0; i < out.length; i++) byId[out[i].id] = i;
+    var added = 0;
+    var updated = 0;
+    var src = Array.isArray(imported) ? imported : [];
+    for (var j = 0; j < src.length; j++) {
+      var s = src[j];
+      if (!s || !s.id) continue;
+      if (Object.prototype.hasOwnProperty.call(byId, s.id)) {
+        if ((Number(s.updatedAt) || 0) >= (Number(out[byId[s.id]].updatedAt) || 0)) {
+          out[byId[s.id]] = s;
+          updated++;
+        }
+      } else {
+        byId[s.id] = out.length;
+        out.push(s);
+        added++;
+      }
+    }
+    out.sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+    return { sessions: out, added: added, updated: updated };
+  }
+
+  function sessionHaystack(s) {
+    if (!s) return '';
+    var parts = [s.title || '', s.mode || ''];
+    if (s.model) parts.push(s.model.provider || '', s.model.model || '');
+    if (Array.isArray(s.models)) {
+      s.models.forEach(function (m) { parts.push(m.provider || '', m.model || ''); });
+    }
+    if (Array.isArray(s.messages)) {
+      s.messages.forEach(function (m) {
+        parts.push(m.content || '', m.provider || '', m.model || '');
+        if (Array.isArray(m.attachments)) m.attachments.forEach(function (a) { parts.push(a && a.name ? a.name : ''); });
+      });
+    }
+    if (Array.isArray(s.rounds)) {
+      s.rounds.forEach(function (r) {
+        parts.push(r.prompt || '');
+        if (Array.isArray(r.results)) r.results.forEach(function (res) { parts.push(res.model || '', res.text || ''); });
+      });
+    }
+    return parts.join('\n').toLowerCase();
+  }
+
+  function searchSessions(sessions, query) {
+    var list = Array.isArray(sessions) ? sessions : [];
+    var q = String(query == null ? '' : query).trim().toLowerCase();
+    if (!q) return list.slice();
+    var terms = q.split(/\s+/).filter(Boolean);
+    return list.filter(function (s) {
+      var hay = sessionHaystack(s);
+      for (var i = 0; i < terms.length; i++) if (hay.indexOf(terms[i]) === -1) return false;
+      return true;
+    });
+  }
+
+  function purgeTrash(trash, now) {
+    var t = Number(now) || Date.now();
+    return (Array.isArray(trash) ? trash : []).filter(function (it) {
+      return it && it.session && (t - (Number(it.deletedAt) || 0)) < TRASH_TTL_MS;
+    });
+  }
+
+  /* --------------------------------------------------------- 작은 유틸들 */
+  function formatElapsed(ms) {
+    var n = Math.max(0, Number(ms) || 0);
+    if (n < 1000) return Math.round(n) + 'ms';
+    return (n / 1000).toFixed(1) + 's';
+  }
+
+  function estimateTokens(text) {
+    var s = String(text == null ? '' : text);
+    if (!s.trim()) return 0;
+    var cjk = (s.match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g) || []).length;
+    var other = s.length - cjk;
+    return Math.max(1, Math.round(cjk * 0.8 + other / 4));
+  }
+
+  function titleFrom(text) {
+    var t = String(text == null ? '' : text).replace(/```[\s\S]*?```/g, ' ').replace(/[#*`>_~]/g, '').replace(/\s+/g, ' ').trim();
+    if (!t) return '새 대화';
+    return t.length > 30 ? t.slice(0, 30).trim() + '…' : t;
+  }
+
+  function uid(prefix) {
+    return (prefix || 'id') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+  }
+
+  function keyMask(key) {
+    var k = String(key || '');
+    if (!k) return '';
+    if (k.length <= 10) return '••••';
+    return k.slice(0, 4) + '••••' + k.slice(-4);
+  }
+
+  function hostOf(url) {
+    var m = /^https?:\/\/([^/]+)/.exec(String(url || ''));
+    return m ? m[1] : '';
+  }
+
+  /* ------------------------------------------------------------ export */
+  root.JAI = {
+    STORAGE: STORAGE,
+    APP_ID: APP_ID,
+    BACKUP_VERSION: BACKUP_VERSION,
+    TRASH_TTL_MS: TRASH_TTL_MS,
+    MAX_COMPARE: MAX_COMPARE,
+    MIN_COMPARE: MIN_COMPARE,
+    ANTHROPIC_VERSION: ANTHROPIC_VERSION,
+    ANTHROPIC_MAX_TOKENS: ANTHROPIC_MAX_TOKENS,
+    PROVIDER_IDS: PROVIDER_IDS,
+    PROVIDERS: PROVIDERS,
+    defaultSettings: defaultSettings,
+    normalizeSettings: normalizeSettings,
+    modelOptions: modelOptions,
+    isFreeModel: isFreeModel,
+    allowsTemperature: allowsTemperature,
+    supportsVision: supportsVision,
+    splitDataUrl: splitDataUrl,
+    normalizeMessages: normalizeMessages,
+    buildRequest: buildRequest,
+    buildModelsRequest: buildModelsRequest,
+    parseModelList: parseModelList,
+    extractErrorMessage: extractErrorMessage,
+    parseError: parseError,
+    retryWithoutTemperature: retryWithoutTemperature,
+    createSSEDecoder: createSSEDecoder,
+    MD: { render: renderMarkdown, inline: renderInline, escapeHtml: escapeHtml, renderMath: renderMath },
+    Backup: { build: buildBackup, parse: parseBackupImport, mergeSessions: mergeSessions, stripSecrets: stripSecrets },
+    searchSessions: searchSessions,
+    sessionHaystack: sessionHaystack,
+    purgeTrash: purgeTrash,
+    cleanSession: cleanSession,
+    formatElapsed: formatElapsed,
+    estimateTokens: estimateTokens,
+    titleFrom: titleFrom,
+    uid: uid,
+    keyMask: keyMask,
+    hostOf: hostOf,
+    clamp: clamp,
+    clone: clone
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -1,0 +1,130 @@
+# JaeyunAI — 멀티모델 AI 비교 허브
+
+**라이브**: https://jaeyunhandsome.github.io/jaeyunai/
+**저장소**: https://github.com/jaeyunhandsome/jaeyunai
+
+ChatGPT(OpenAI) · Gemini(Google) · Claude(Anthropic) · OpenRouter 모델(키 1개로 GPT·Claude·Gemini·DeepSeek·Llama·Solar 등 500+)를 한 사이트에서 쓰고, **같은 질문을 2~4개 모델에 동시에 보내 나란히 비교**하는 정적(ByOK) AI 허브입니다. EBS `AI이솦`처럼 여러 모델을 한 화면에서 비교하는 흐름을 내 키로 쓸 수 있게 만들었어요.
+
+빌드 도구·서버·프레임워크가 없는 순수 정적 사이트(`index.html` + `styles.css` + `core.js` + `app.js` + `sw.js`)라 GitHub Pages에 그대로 올라가고, API 키와 대화는 **내 브라우저에만** 저장됩니다.
+
+---
+
+## ✨ 기능
+
+### 두 가지 모드
+| 모드 | 설명 |
+|---|---|
+| 💬 **채팅** | 고른 모델 하나와 멀티턴 대화. 실시간 SSE 스트리밍, ■ 중지, Markdown·코드 블록(복사 버튼)·KaTeX 수식, 다시 생성, 마지막 메시지 수정, 메시지 복사, 이미지·텍스트·코드 첨부(비전 지원 모델) |
+| ⚖ **비교** | 2~4개 모델을 체크해 질문 하나를 보내면 **모든 모델이 동시에 스트리밍**. 카드마다 실시간 경과 시간(`1.2s`)·글자 수·약 토큰 수·제공사 배지, 카드별 ■ 중지·전체 ■ 중지, `복사`, `이 답변으로 계속 →`(그 모델로 채팅 세션 이어받기) |
+
+### 제공사 & 모델 (2026년 12월 기준 활성 모델)
+| 제공사 | API | 기본 모델 | 프리셋 |
+|---|---|---|---|
+| **OpenRouter** | `https://openrouter.ai/api/v1/chat/completions` | `openrouter/free` | `openrouter/free`(무료 라우터) · `openrouter/auto` · `openai/gpt-6.3-astra` · `anthropic/claude-sonnet-5.6` · `google/gemini-4-neon` · `deepseek/deepseek-v4.1-flash` · `meta-llama/llama-4-maverick` · `upstage/solar-pro4` · `prime-intellect/intellect-4:free` · `google/gemma-4-31b-it:free` · `nvidia/nemotron-3.5-super-vl:free` · `openai/gpt-4o-mini` |
+| **Google Gemini** | `https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse` | `gemini-3.5-flash-lite` | `gemini-3.5-flash-lite` · `gemini-3.8-flash` · `gemini-3.6-flash` · `gemini-4-neon` · `gemini-4-hydrogen` · `gemini-4-carbon` · `gemini-3.1-flash-lite` |
+| **OpenAI** | `https://api.openai.com/v1/chat/completions` | `gpt-6.2-sol` | `gpt-6.2-sol` · `gpt-6.3-astra` · `gpt-6.1-terra` · `gpt-6-luna` · `gpt-4o-mini` |
+| **Anthropic Claude** | `https://api.anthropic.com/v1/messages` | `claude-sonnet-5-6` | `claude-sonnet-5-6` · `claude-opus-5-6` · `claude-haiku-5-5` · `claude-fable-5-2` |
+
+- 모든 제공사에서 **모델 목록 불러오기**(공식 `/models` API)로 실제 사용 가능한 모델 ID를 가져와 드롭다운과 비교 선택에 반영할 수 있어요.
+- 모델 ID는 **직접 입력**도 가능해요(새 모델이 나오면 바로).
+- 비교 프리셋: `GPT · Gemini · Claude`, `OpenRouter 1키 3사 비교`, `무료 모델 3종`, `GPT vs Claude`.
+
+### 세션 · 저장
+- 채팅·비교 세션을 `localStorage`(`jai_sessions_v1`)에 자동 저장, 사이드바에서 **검색**·**이름 바꾸기**·**삭제**.
+- 삭제 시 8초 **되돌리기** 토스트 + **30일 휴지통**(사이드바 `🗑 삭제한 대화`)에서 복원.
+- 자주 쓰는 비교 조합을 저장하지 않아도 프리셋으로 한 번에 선택.
+
+### API 설정 (`⚙ API 설정`)
+- 키 입력란은 마스킹(`password`) + 👁 보기/숨기기, 제공사별 **저장 · 연결 테스트 · 모델 목록 불러오기 · 삭제**.
+- **시스템 프롬프트**와 **Temperature**(0~2) 설정.
+- **JSON 백업/복원** — 대화·휴지통·설정만 내보내며 **API 키는 절대 포함되지 않아요**(가져오기 때도 키 필드는 무시).
+- `🔑 1분 발급 가이드`(접기/펼치기)에 공식 발급 링크 4개 포함:
+  - OpenRouter: https://openrouter.ai/keys
+  - Google AI Studio: https://aistudio.google.com/app/apikey
+  - OpenAI Platform: https://platform.openai.com/api-keys
+  - Anthropic Console: https://console.anthropic.com/settings/keys
+
+### 화면 · PWA
+- 다크 차콜(`#090c10` / `#10151e`) + 라일락(`#a78bfa`) 미니멀. 일러스트 없음.
+- PC(≥900px): 접고 펼칠 수 있는 왼쪽 사이드바(상태는 `jai_sidebar_v1`에 저장). 모바일(<900px): ☰ 드로어.
+- 비교 카드 그리드: 모바일 1열 → PC 2열 → 1400px 이상 3~4열. 320 / 360 / 390 / 1920px 모두 가로 넘침 0.
+- `manifest.webmanifest` + `sw.js`(network-first 정적 앱 셸 캐시, **AI API·외부 출처·POST 요청은 절대 캐시하지 않음**) + 아이콘(`icon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`).
+
+---
+
+## 🔒 BYOK · 보안 메모 (꼭 읽어 주세요)
+
+- 이 사이트는 **공개 정적 호스팅**(GitHub Pages)입니다. 서버가 없어서 API 키를 대신 보관하거나 중계하지 않아요.
+- API 키는 이 브라우저의 `localStorage` 키 **`jai_keys_v1`** 에만 저장되고, 요청할 때 **선택한 AI 제공사의 공식 API로만 직접** 전송됩니다. GitHub·이 사이트·다른 제3자 서버로 가지 않아요.
+- 저장소와 코드에는 **어떤 API 키도 하드코딩되어 있지 않습니다**. 소스는 공개되어 있지만 키는 각자 브라우저에만 들어 있어요.
+- 공용 PC·남의 기기에서는 사용 후 `⚙ API 설정`에서 **삭제**하거나 시크릿 창을 쓰세요.
+- 키가 포함된 백업 파일은 만들 수 없습니다(백업에서 키 필드는 생성·가져오기 모두에서 제외).
+- `연결 테스트`는 채팅 토큰을 쓰지 않고 가벼운 조회 API(OpenRouter `/api/v1/key`, OpenAI `/v1/models`, Gemini `/v1beta/models?pageSize=1`, Anthropic `/v1/models?limit=1`)로 키 유효성만 확인합니다.
+- Anthropic 은 브라우저에서 직접 호출할 수 있도록 `anthropic-dangerous-direct-browser-access: true` 헤더를 함께 보냅니다(서버 없이 내 키로 브라우저에서 바로 부를 때 Anthropic 이 요구하는 공식 헤더).
+- 코드 블록·메시지·모델 이름·첨부 파일 이름 등 모든 출력은 HTML 이스케이프/허용 스킴(`http(s)`, `mailto`)만 거쳐 렌더링해 모델 출력을 통한 XSS를 막습니다.
+
+> ⚠️ 브라우저에서 직접 API를 부르므로 **제공사 CORS 정책**의 영향을 받습니다. 네 제공사 모두 브라우저 직접 호출을 지원하는 공식 엔드포인트를 쓰도록 설계했지만, 방화벽·네트워크 환경에서 막히면 `네트워크 오류`가 표시될 수 있어요.
+
+---
+
+## 🧠 모델별 최신 API 대응 (2026-12)
+
+- **Gemini**: `gemini-2.5-flash` 는 2026-12-01 deprecated → 기본 모델은 `gemini-3.5-flash-lite`. Gemini 3.5 Flash‑Lite 이후·4 시리즈는 `temperature` 같은 샘플링 파라미터를 무시/미지원하므로 **자동으로 보내지 않습니다**(3.1 Flash‑Lite 등 이전 모델에는 전송).
+- **OpenAI**: GPT‑6 / GPT‑5 / o‑시리즈 추론 모델은 `temperature` 를 거부(400)하므로 자동으로 생략합니다. GPT‑4o mini 등에는 전송. 혹시 400 이 `temperature` 관련이면 **한 번만 temperature 없이 자동 재시도**합니다.
+- **Anthropic**: API 버전 `2026-10-21` 사용. 이 버전은 `temperature`·`top_p`·`top_k` 를 받지 않으므로 생략합니다. Sonnet 5.6 · Opus 5.6 은 적응형 사고(adaptive thinking)만 지원해 응답이 `thinking` 블록으로 시작할 수 있으며, 스트림 파서는 `text_delta` 만 본문으로 표시하고 `thinking_delta` 는 건너뜁니다.
+- **OpenRouter**: OpenAI 호환 SSE(`choices[0].delta.content`)를 사용하며 `HTTP-Referer`·`X-Title` 헤더를 보냅니다. `reasoning` 델타는 본문에 섞지 않습니다. 무료 모델(`openrouter/free`, `:free`)은 크레딧 없이 체험 가능합니다.
+- **첨부 이미지**: 최대 1024px·JPEG(0.82)로 리사이즈 후 제공사 형식으로 변환(OpenAI/OpenRouter `image_url`, Gemini `inlineData`, Anthropic base64 `image`). 비전 미지원 모델(Solar 등)에서는 이미지를 생략하고 안내 문구를 붙여요.
+
+---
+
+## 📁 파일 구성
+
+```
+index.html            앱 셸 (사이드바 · 채팅/비교 뷰 · 설정/휴지통 모달 · 토스트)
+styles.css            다크 차콜 + 라일락 테마, 반응형(≥900px PC / <900px 모바일)
+core.js               DOM 없는 순수 로직 — 제공사 메타, 요청 빌더, 모델 목록 파서, 에러 정리,
+                      SSE 디코더(4개 제공사), Markdown·KaTeX·코드 렌더러, 백업/휴지통/검색, 유틸
+app.js                상태·localStorage·이벤트·렌더링·스트리밍(AbortController)·모달
+sw.js                 network-first 서비스워커 (AI API·외부 출처·POST 캐시 금지)
+manifest.webmanifest  PWA 매니페스트
+icon.svg / favicon-32.png / apple-touch-icon.png / icon-192.png / icon-512.png
+.nojekyll             GitHub Pages Jekyll 처리 생략
+```
+
+### localStorage 키
+| 키 | 내용 |
+|---|---|
+| `jai_keys_v1` | `{openrouter, gemini, openai, anthropic}` API 키 (이 브라우저에만) |
+| `jai_sessions_v1` | 채팅·비교 세션 배열 |
+| `jai_settings_v1` | 시스템 프롬프트, temperature, 제공사별 기본 모델·직접 입력 모델·불러온 모델 목록, 비교 선택 |
+| `jai_trash_v1` | 삭제한 세션 (30일 보관) |
+| `jai_active_v1` | 모드별 현재 열린 세션 id |
+| `jai_sidebar_v1` | PC 사이드바 접힘 상태(`'1'`/`'0'`) |
+
+---
+
+## 🚀 배포
+
+`main` 과 `gh-pages` 두 브랜치에 같은 내용이 올라가 있고, GitHub Pages 가 `gh-pages` 루트에서 서빙합니다.
+
+```bash
+git push origin main gh-pages
+gh api repos/jaeyunhandsome/jaeyunai/pages --jq '{html_url, status, source}'
+```
+
+## 🧪 검증
+
+저장소 밖 `tools/` 의 Python 자동 테스트로 검증합니다(저장소에는 정적 파일만 포함).
+
+```bash
+python3 tools/test_jaeyunai.py
+```
+
+- 정적 검사: 파일 존재, HTML 구조·id, 아이콘 PNG 헤더, 매니페스트 JSON, 서비스워커 캐시 금지 규칙, 하드코딩 키 0건, localStorage 키 이름, CSS 브레이크포인트·팔레트·가로 넘침 방지 규칙
+- 문법: `core.js` · `app.js` · `sw.js` esprima + QuickJS 컴파일
+- QuickJS 실행: 제공사 메타, 요청 빌더(4개 제공사·온도 게이팅·비전 변환·첨부·멀티턴), 모델 목록 파서, 에러 파서, **SSE 디코더 4종**(청크 분할·CRLF·`[DONE]`·에러 이벤트·usage·thinking 스킵), **백업 키 제외/가져오기 무해화**, 세션 검색, 휴지통 30일 정리, **Markdown/XSS**(script·onerror·javascript: 링크·코드·수식 이스케이프), 유틸
+- 라이브 브라우저(Chromium): 1920px 데스크톱 / 320·360·390px 모바일 QA, 콘솔 오류 0, 가로 넘침 0, mock SSE 로 비교 모드 스트리밍 E2E 확인
+
+## ⚠️ 검증 범위(정직한 메모)
+
+개발/검증 환경에는 실제 유료 API 키가 없어 **실제 OpenAI·Claude·Gemini·OpenRouter 호출의 응답 품질·과금은 확인하지 못했어요.** 대신 실제 브라우저에서 `fetch` 목/합성 SSE 스트림으로 비교 모드·채팅 스트리밍 경로(요청 헤더·본문·카드 렌더링·중지·복사·계속하기)를 끝까지 검증했습니다. 키를 넣고 각 제공사의 `연결 테스트`로 실제 연결을 먼저 확인해 보세요.

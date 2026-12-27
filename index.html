@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JaeyunAI — 멀티모델 AI 비교</title>
+<meta name="description" content="ChatGPT(OpenAI) · Gemini · Claude · OpenRouter 모델을 한 사이트에서. 같은 질문을 2~4개 모델에 동시에 보내 나란히 비교하는 BYOK AI 허브.">
+<meta name="theme-color" content="#090c10">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="JaeyunAI">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="icon" href="./favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="./styles.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="./core.js"></script>
+<script defer src="./app.js"></script>
+</head>
+<body>
+<div id="app" class="app">
+
+  <!-- ───────────────────────────── 사이드바 ───────────────────────────── -->
+  <aside id="sidebar" class="sidebar" aria-label="사이드바">
+    <div class="sb-head">
+      <div class="brand">
+        <img class="brand-logo" src="./icon.svg" alt="" width="28" height="28">
+        <span class="brand-name">JaeyunAI</span>
+      </div>
+      <button id="sbCloseBtn" class="icon-btn" type="button" aria-label="사이드바 닫기" title="사이드바 닫기">◧</button>
+    </div>
+
+    <div class="mode-switch" role="tablist" aria-label="모드 선택">
+      <button id="modeChatBtn" class="mode-btn active" type="button" role="tab" aria-selected="true" data-mode="chat">💬 채팅</button>
+      <button id="modeCompareBtn" class="mode-btn" type="button" role="tab" aria-selected="false" data-mode="compare">⚖ 비교</button>
+    </div>
+
+    <button id="newSessionBtn" class="btn primary sb-new" type="button">＋ 새 대화</button>
+
+    <div class="sb-search">
+      <input id="sessionSearch" type="search" placeholder="대화 검색" aria-label="대화 검색" autocomplete="off">
+    </div>
+
+    <nav id="sessionList" class="session-list" aria-label="대화 목록"></nav>
+
+    <div class="sb-presets" id="sbPresets" aria-label="빠른 비교 프리셋">
+      <div class="sb-section-title">빠른 비교 프리셋</div>
+      <div id="presetList" class="preset-list"></div>
+    </div>
+
+    <div class="sb-foot">
+      <button id="trashBtn" class="sb-link" type="button" hidden>🗑 삭제한 대화 <span id="trashCount" class="count">0</span></button>
+      <button id="settingsBtn" class="sb-settings" type="button">⚙ API 설정 <span id="keyStatusMini" class="key-mini">0/4</span></button>
+    </div>
+  </aside>
+  <div id="sbBackdrop" class="sb-backdrop"></div>
+
+  <!-- ───────────────────────────── 메인 ───────────────────────────── -->
+  <main id="main" class="main">
+    <header class="topbar">
+      <button id="menuBtn" class="icon-btn menu-btn" type="button" aria-label="메뉴 열기" title="메뉴">☰</button>
+      <button id="sbOpenBtn" class="icon-btn sb-open" type="button" aria-label="사이드바 열기" title="사이드바 열기">◧</button>
+      <div class="top-title">
+        <span id="topModeIcon" class="top-mode-ic">💬</span>
+        <span id="topTitle" class="top-title-text">새 대화</span>
+      </div>
+      <div class="top-actions">
+        <div id="chatModelWrap" class="model-select-wrap">
+          <select id="chatModelSelect" class="model-select" aria-label="모델 선택"></select>
+        </div>
+        <button id="topNewBtn" class="btn ghost sm" type="button" aria-label="새 대화">＋ 새 대화</button>
+      </div>
+    </header>
+
+    <div id="stage" class="stage">
+      <!-- 채팅 뷰 -->
+      <section id="chatView" class="view" aria-label="채팅">
+        <div id="chatScroll" class="scroll chat-scroll">
+          <div id="chatWelcome" class="welcome">
+            <img class="welcome-logo" src="./icon.svg" alt="" width="56" height="56">
+            <h1 class="welcome-title">무엇을 도와드릴까요?</h1>
+            <p class="welcome-sub">ChatGPT · Gemini · Claude · OpenRouter 모델을 한 곳에서. API 키는 내 브라우저에만 저장돼요.</p>
+            <div id="chatProviderChips" class="prov-chips" aria-label="연결된 제공사"></div>
+            <div class="welcome-chips" id="chatQuickChips">
+              <button type="button" class="quick-chip" data-quick-prompt="이 개념을 중학생도 이해하게 설명해 줘: 삼투압과 확산의 차이">이 개념을 중학생도 이해하게 설명해 줘</button>
+              <button type="button" class="quick-chip" data-quick-prompt="이 코드의 버그와 개선점을 짚어 줘:&#10;```python&#10;```">이 코드의 버그와 개선점을 짚어 줘</button>
+              <button type="button" class="quick-chip" data-quick-prompt="대학 새내기 1학년이 꼭 챙겨야 할 공부 습관 3가지를 정리해 줘">새내기 공부 습관 3가지 정리</button>
+              <button type="button" class="quick-chip" data-quick-prompt="A와 B를 장단점 표로 비교해 줘: 밀리의서재 vs 리디">두 가지를 장단점으로 비교</button>
+            </div>
+            <p class="welcome-hint">💡 위 칩을 누르면 입력창에 채워져요. 첫 사용이면 <button type="button" class="link-btn" data-open-settings="1">⚙ API 설정</button>에서 키를 넣어 주세요.</p>
+          </div>
+          <div id="chatMessages" class="messages" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- 비교 뷰 -->
+      <section id="compareView" class="view" aria-label="모델 비교" hidden>
+        <div class="cmp-toolbar">
+          <div class="cmp-toolbar-label">⚖ 비교할 모델 <span class="cmp-count" id="cmpCount">0/4</span></div>
+          <div id="cmpSelectedChips" class="cmp-selected"></div>
+          <button id="cmpPickBtn" class="btn ghost sm" type="button" aria-expanded="false">＋ 모델 선택</button>
+        </div>
+        <div id="cmpPicker" class="cmp-picker" hidden></div>
+        <div id="compareScroll" class="scroll cmp-scroll">
+          <div id="cmpWelcome" class="welcome">
+            <img class="welcome-logo" src="./icon.svg" alt="" width="56" height="56">
+            <h1 class="welcome-title">같은 질문, 나란히 비교</h1>
+            <p class="welcome-sub">2~4개 모델을 골라 질문 하나를 보내면 <b>동시에 스트리밍</b>돼요. 응답 속도·글자 수·토큰 수도 카드마다 실시간으로 보여요.</p>
+            <div id="cmpProviderChips" class="prov-chips" aria-label="연결된 제공사"></div>
+            <ol class="welcome-steps">
+              <li><button type="button" class="link-btn" data-open-settings="1">⚙ API 설정</button>에서 키를 넣어요. <b>OpenRouter 키 1개</b>면 GPT·Claude·Gemini·DeepSeek·Llama·Solar를 모두 부를 수 있어요.</li>
+              <li>위 <b>＋ 모델 선택</b> 또는 왼쪽 <b>빠른 비교 프리셋</b>으로 2~4개 모델을 체크해요.</li>
+              <li>아래 입력창에 질문을 보내면 모델별 카드가 나란히 스트리밍돼요.</li>
+            </ol>
+            <div class="welcome-chips" id="cmpQuickChips">
+              <button type="button" class="quick-chip" data-quick-prompt="중력이 왜 생기는지 중학생도 이해할 수 있게 설명해 줘.">중력이 왜 생기는지 설명 비교</button>
+              <button type="button" class="quick-chip" data-quick-prompt="대학 새내기에게 유용한 공부 습관 3가지와 각각의 이유를 알려 줘.">새내기 공부 습관 3가지 비교</button>
+              <button type="button" class="quick-chip" data-quick-prompt="다음 문장을 자연스러운 영어로 번역하고, 더 캐주얼한 표현 두 가지도 알려 줘: '오늘 알바 첫 출근인데 조금 떨려.'">번역 스타일 비교</button>
+              <button type="button" class="quick-chip" data-quick-prompt="다음 코드를 리뷰하고 개선된 코드를 보여 줘:&#10;```python&#10;def add(a, b):&#10;    return a + b&#10;print(add(1, 2))&#10;```">코드 리뷰 스타일 비교</button>
+            </div>
+          </div>
+          <div id="cmpRounds" class="cmp-rounds" aria-live="polite"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 공용 입력창 -->
+    <footer id="composer" class="composer">
+      <div id="attachRow" class="attach-row" hidden></div>
+      <div class="composer-box">
+        <button id="attachBtn" class="icon-btn composer-ic" type="button" aria-label="파일 첨부 (이미지·텍스트·코드)" title="파일 첨부">📎</button>
+        <input id="fileInput" type="file" multiple hidden accept="image/*,.txt,.md,.py,.js,.ts,.jsx,.tsx,.json,.html,.css,.csv,.java,.c,.cpp,.h,.kt,.swift,.xml,.yml,.yaml,.log,.sql,.sh,text/*">
+        <textarea id="promptInput" class="prompt-input" rows="1" placeholder="메시지 입력… (Enter 전송 · Shift+Enter 줄바꿈)" aria-label="메시지 입력"></textarea>
+        <button id="stopBtn" class="btn danger sm" type="button" hidden>■ 중지</button>
+        <button id="sendBtn" class="btn primary send-btn" type="button" aria-label="전송">➤</button>
+      </div>
+      <div id="composerHint" class="composer-hint">Enter 전송 · Shift+Enter 줄바꿈 · 📎로 이미지·코드 첨부</div>
+    </footer>
+  </main>
+</div>
+
+<!-- ───────────────────────────── API 설정 모달 ───────────────────────────── -->
+<div id="settingsModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
+  <div class="modal-card settings-card">
+    <div class="modal-head">
+      <h2 id="settingsTitle">⚙ API 설정</h2>
+      <button id="settingsCloseBtn" class="icon-btn" type="button" aria-label="설정 닫기">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="note">🔒 GitHub Pages는 공개 정적 호스팅입니다. API 키는 이 브라우저의 <code>localStorage</code>(<code>jai_keys_v1</code>)에만 저장되며, GitHub이나 다른 서버로 가지 않고 <b>선택한 AI 제공사로만 직접</b> 전송돼요. 공용 PC에서는 사용 후 키를 삭제하세요.</p>
+
+      <div id="providerCards" class="provider-cards"></div>
+
+      <details class="guide">
+        <summary>🔑 1분 발급 가이드</summary>
+        <div class="guide-body">
+          <details class="guide-item">
+            <summary><span class="badge openrouter">OpenRouter</span> 키 1개로 GPT·Claude·Gemini·DeepSeek·Llama·Solar</summary>
+            <ol>
+              <li><a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">openrouter.ai/keys</a> 접속 → 로그인</li>
+              <li><b>Create Key</b> → 이름 입력 후 생성 → <code>sk-or-v1-…</code> 복사</li>
+              <li>여기 입력란에 붙여넣고 <b>저장</b> → <b>연결 테스트</b>. 무료 모델(<code>openrouter/free</code>, <code>:free</code>)은 크레딧 없이도 돼요.</li>
+            </ol>
+          </details>
+          <details class="guide-item">
+            <summary><span class="badge gemini">Gemini</span> Google AI Studio</summary>
+            <ol>
+              <li><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/app/apikey</a> 접속 → Google 로그인</li>
+              <li><b>API 키 만들기(Create API key)</b> → <code>AIza…</code> 복사</li>
+              <li>입력란에 붙여넣고 <b>저장</b> → <b>연결 테스트</b>. 기본 모델은 <code>gemini-3.5-flash-lite</code>예요.</li>
+            </ol>
+          </details>
+          <details class="guide-item">
+            <summary><span class="badge openai">ChatGPT (OpenAI)</span> OpenAI Platform</summary>
+            <ol>
+              <li><a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">platform.openai.com/api-keys</a> 접속 → 로그인</li>
+              <li><b>Create new secret key</b> → <code>sk-proj-…</code> 복사 (한 번만 보여요)</li>
+              <li>입력란에 붙여넣고 <b>저장</b> → <b>연결 테스트</b>. 사용할 만큼 크레딧을 충전해야 해요.</li>
+            </ol>
+          </details>
+          <details class="guide-item">
+            <summary><span class="badge claude">Claude (Anthropic)</span> Anthropic Console</summary>
+            <ol>
+              <li><a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">console.anthropic.com/settings/keys</a> 접속 → 로그인</li>
+              <li><b>Create Key</b> → <code>sk-ant-api03-…</code> 복사</li>
+              <li>입력란에 붙여넣고 <b>저장</b> → <b>연결 테스트</b>. 브라우저 직접 호출용 헤더를 자동으로 보내요.</li>
+            </ol>
+          </details>
+        </div>
+      </details>
+
+      <section class="settings-sec">
+        <h3>기본 설정</h3>
+        <label class="field-label" for="setSystemPrompt">시스템 프롬프트 <span class="muted">(모든 대화에 적용)</span></label>
+        <textarea id="setSystemPrompt" class="text-input" rows="3" placeholder="예: 너는 친절한 학습 도우미야. 한국어로 짧고 명확하게 답해."></textarea>
+        <div class="temp-row">
+          <label class="field-label" for="setTempRange">Temperature</label>
+          <input id="setTempRange" type="range" min="0" max="2" step="0.1" value="0.7">
+          <output id="setTempOut" for="setTempRange">0.7</output>
+        </div>
+        <p class="hint">Temperature 는 모델별로 지원 여부가 달라요. GPT‑6 · Claude 5.6 · Gemini 3.5+ 처럼 자체 샘플링을 쓰는 모델에는 자동으로 보내지 않아요.</p>
+      </section>
+
+      <section class="settings-sec">
+        <h3>백업 · 복원 <span class="badge muted">API 키 제외</span></h3>
+        <p class="hint">대화 기록·휴지통·설정만 JSON으로 내보내요. <b>API 키는 절대 포함되지 않아요.</b></p>
+        <div class="backup-row">
+          <button id="backupExportBtn" class="btn" type="button">⬇ 백업 내보내기</button>
+          <label class="btn file-btn">⬆ 백업 가져오기<input id="backupImportInput" type="file" accept="application/json,.json" hidden></label>
+        </div>
+        <span id="backupMsg" class="msg-line" role="status"></span>
+      </section>
+
+      <section class="settings-sec">
+        <h3>앱 정보</h3>
+        <p class="hint">JaeyunAI · 정적 BYOK AI 허브 · 대화는 이 브라우저(<code>jai_sessions_v1</code>)에만 저장돼요. · <a href="https://jaeyunhandsome.github.io/jaeyunai/" target="_blank" rel="noopener noreferrer">jaeyunhandsome.github.io/jaeyunai</a></p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────────────────── 휴지통 모달 ───────────────────────────── -->
+<div id="trashModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="trashTitle" hidden>
+  <div class="modal-card trash-card">
+    <div class="modal-head">
+      <h2 id="trashTitle">🗑 삭제한 대화</h2>
+      <button id="trashCloseBtn" class="icon-btn" type="button" aria-label="휴지통 닫기">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="hint">삭제한 대화는 <b>30일 동안</b> 여기서 복원할 수 있어요.</p>
+      <div id="trashList" class="trash-list"></div>
+      <div class="trash-actions">
+        <button id="trashRestoreAllBtn" class="btn sm" type="button">전체 복원</button>
+        <button id="trashClearBtn" class="btn sm danger-ghost" type="button">휴지통 비우기</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────────────────── 토스트 ───────────────────────────── -->
+<div id="toast" class="toast" role="status" aria-live="polite" hidden>
+  <span id="toastMsg"></span>
+  <button id="toastUndo" class="toast-undo" type="button" hidden>되돌리기</button>
+</div>
+
+<noscript><p style="padding:24px;color:#e8edf4;background:#090c10">JaeyunAI는 JavaScript가 필요해요. 브라우저에서 JavaScript를 켜 주세요.</p></noscript>
+</body>
+</html>
