@@ -114,6 +114,7 @@
         try {
           if (!win.__qaOrigFetch) win.__qaOrigFetch = win.fetch.bind(win);
           mockFetch(win);
+          var fire = function (el) { if (el) el.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true })); };
           r.chatInitialOverflow = ov();
           r.chatInitialChips = doc.querySelectorAll('.msg-attachments .pdf-chip').length;
           dropPdf();
@@ -131,7 +132,7 @@
             var ta = doc.getElementById('promptInput');
             ta.value = '이 PDF를 요약해 줘';
             ta.dispatchEvent(new win.Event('input', { bubbles: true }));
-            doc.getElementById('sendBtn').click();
+            fire(doc.getElementById('sendBtn'));
             waitFor(function () { return win.__qaCalls.length >= 1 && !doc.querySelector('.msg.assistant.streaming'); }, 9000, function (ok2) {
               r.chatSendDone = ok2;
               var c0 = win.__qaCalls[0];
@@ -144,7 +145,7 @@
               r.msgChipRect = mchip ? rect(mchip) : null;
               r.msgChipOverflow = mchip ? mchip.scrollWidth - mchip.clientWidth : null;
               r.chatOverflowAfterSend = ov();
-              doc.getElementById('modeCompareBtn').click();
+              fire(doc.getElementById('modeCompareBtn'));
               setTimeout(function () {
                 r.compareOverflow = ov();
                 var pchip = doc.querySelector('.cmp-prompt .pdf-chip');
@@ -164,7 +165,7 @@
                   ta2.value = '비교 질문';
                   ta2.dispatchEvent(new win.Event('input', { bubbles: true }));
                   var before = win.__qaCalls.length;
-                  doc.getElementById('sendBtn').click();
+                  fire(doc.getElementById('sendBtn'));
                   waitFor(function () { return win.__qaCalls.length >= before + 2 && !doc.querySelector('.cmp-card.status-streaming'); }, 9000, function (ok4) {
                     r.compareSendDone = ok4;
                     r.compareCalls = win.__qaCalls.slice(before).map(function (c) { var b = JSON.stringify(c.body); return { provider: c.provider, hasInlinePdf: b.indexOf('application/pdf') !== -1, hasP1: b.indexOf('[p.1]') !== -1 }; });
