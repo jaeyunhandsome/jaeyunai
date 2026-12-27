@@ -16,7 +16,9 @@
     SETTINGS: 'jai_settings_v1',
     TRASH: 'jai_trash_v1',
     ACTIVE: 'jai_active_v1',
-    SIDEBAR: 'jai_sidebar_v1'
+    SIDEBAR: 'jai_sidebar_v1',
+    USAGE: 'jai_usage_v1',
+    RATELIMIT: 'jai_ratelimit_v1'
   };
   var APP_ID = 'jaeyunai';
   var BACKUP_VERSION = 1;
@@ -2213,6 +2215,311 @@
     return msg || '동기화 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.';
   }
 
+  /* ===================================================== 📊 남은 한도 (Quota · Rate limit)
+   *  - OpenRouter: GET https://openrouter.ai/api/v1/key (Authorization: Bearer <key>)
+   *      data.free_model_daily_requests { used, limit, remaining } — UTC 자정(= 한국시간 오전 9시)에 리셋.
+   *      data.limit_remaining(USD)은 값이 있을 때만(한도가 있는 키) 표시.
+   *      ※ 분당 20회(RPM) 제한과 상위 제공사 429는 이 응답에 포함되지 않는다.
+   *  - Gemini: 남은 한도를 알려 주는 공개 API가 없어(2026-12) 이 기기에서 보낸 요청만 센다.
+   *      localStorage 'jai_usage_v1' — 날짜 버킷은 태평양 시간(America/Los_Angeles) 기준, 최근 7일만 보관.
+   *      usageMetadata(토큰)는 있으면 함께 누적. API 키·프롬프트·응답은 절대 넣지 않는다.
+   *  - 429 쿨다운: localStorage 'jai_ratelimit_v1'의 만료 시각 → M:SS 카운트다운. */
+  var QUOTA_STORE = { USAGE: 'jai_usage_v1', RATELIMIT: 'jai_ratelimit_v1' };
+  var USAGE_KEEP_DAYS = 7;
+  var AI_STUDIO_USAGE_URL = 'https://aistudio.google.com/rate-limit';
+  var OPENROUTER_ACTIVITY_URL = 'https://openrouter.ai/activity';
+  var OR_FREE_RESET_LABEL = '한국시간 오전 9시(00:00 UTC) 리셋';
+  var OR_QUOTA_NOTE = '분당 20회(RPM) 제한과 상위 제공사 429는 /api/v1/key에 포함되지 않아요.';
+  var HONEST_GEMINI_NOTE = 'Google은 AI Studio 키의 남은 한도를 알려 주는 API를 공개하지 않아요. 이 숫자는 이 기기(브라우저)에서 보낸 요청만 센 값이라 다른 앱·다른 기기에서 쓴 양은 빠져요.';
+
+  function toNumOrNull(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    if (typeof v === 'string' && v.trim() !== '') { var n = Number(v); return isFinite(n) ? n : null; }
+    return null;
+  }
+  function floorNonNeg(v) { var n = toNumOrNull(v); return n === null ? null : Math.max(0, Math.floor(n)); }
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+  function fmtUsd(n) {
+    var v = toNumOrNull(n);
+    if (v === null) return '$0.00';
+    return (v < 0 ? '-$' : '$') + Math.abs(v).toFixed(2);
+  }
+  function fmtCount(n) {
+    var v = Math.floor(Number(n) || 0);
+    return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+
+  /* OpenRouter /api/v1/key 요청 (연결 테스트와 같은 공식 키 조회 엔드포인트) */
+  function openRouterQuotaRequest(key) {
+    return {
+      url: 'https://openrouter.ai/api/v1/key',
+      method: 'GET',
+      headers: {
+        'Authorization': 'Bearer ' + String(key || '').trim(),
+        'HTTP-Referer': 'https://jaeyunhandsome.github.io/jaeyunai/',
+        'X-Title': 'JaeyunAI'
+      }
+    };
+  }
+
+  /* /api/v1/key 응답 → { ok, free:{used,limit,remaining}|null, limitRemaining, usage, limit, isFreeTier, exhausted, error } */
+  function parseOpenRouterKey(json) {
+    var out = { ok: false, free: null, limitRemaining: null, usage: null, limit: null, isFreeTier: false, exhausted: false, error: '' };
+    if (!json || typeof json !== 'object' || Array.isArray(json) || !json.data || typeof json.data !== 'object' || Array.isArray(json.data)) {
+      out.error = '응답 형식이 올바르지 않아요 (data 없음)';
+      return out;
+    }
+    var d = json.data;
+    out.ok = true;
+    out.isFreeTier = d.is_free_tier === true;
+    out.limitRemaining = toNumOrNull(d.limit_remaining);
+    out.usage = toNumOrNull(d.usage);
+    out.limit = toNumOrNull(d.limit);
+    var f = d.free_model_daily_requests;
+    if (f && typeof f === 'object' && !Array.isArray(f)) {
+      var used = floorNonNeg(f.used);
+      var limit = floorNonNeg(f.limit);
+      var remaining = floorNonNeg(f.remaining);
+      if (remaining === null && used !== null && limit !== null) remaining = Math.max(0, limit - used);
+      if (used === null && limit !== null && remaining !== null) used = Math.max(0, limit - remaining);
+      if (remaining !== null || limit !== null || used !== null) {
+        out.free = { used: used, limit: limit, remaining: remaining };
+        out.exhausted = remaining !== null && remaining <= 0;
+      }
+    }
+    return out;
+  }
+
+  /* 컴팩트 칩 문구: 남은/전체 → 'OR 38/50' (남은 횟수 / 하루 한도) */
+  function quotaChipText(parsed) {
+    if (!parsed || !parsed.ok) return '';
+    var f = parsed.free;
+    if (f && f.remaining !== null && f.limit !== null) return 'OR ' + f.remaining + '/' + f.limit;
+    if (f && f.remaining !== null) return 'OR ' + f.remaining + '회';
+    if (parsed.limitRemaining !== null) return 'OR ' + fmtUsd(parsed.limitRemaining);
+    return 'OR ?';
+  }
+  /* ok(여유) · warn(15% 이하) · bad(0회/한도 소진) */
+  function quotaChipTone(parsed) {
+    if (!parsed || !parsed.ok) return 'warn';
+    var f = parsed.free;
+    if (f && f.remaining !== null) {
+      if (f.remaining <= 0) return 'bad';
+      if (f.limit && f.limit > 0 && (f.remaining / f.limit) <= 0.15) return 'warn';
+      return 'ok';
+    }
+    if (parsed.limitRemaining !== null && parsed.limitRemaining <= 0) return 'bad';
+    return '';
+  }
+  function orChipTitle(parsed) {
+    if (!parsed || !parsed.ok) return 'OpenRouter 남은 한도 정보 없음';
+    var f = parsed.free;
+    var parts = [];
+    if (f && f.remaining !== null && f.limit !== null) {
+      parts.push('오늘 무료 남은 횟수 ' + f.remaining + ' / ' + f.limit + '회' + (f.used !== null ? ' (사용 ' + f.used + '회)' : '') + ' · ' + OR_FREE_RESET_LABEL);
+    } else if (f && f.remaining !== null) {
+      parts.push('오늘 무료 남은 횟수 ' + f.remaining + '회 · ' + OR_FREE_RESET_LABEL);
+    } else {
+      parts.push('이 키는 일일 무료 횟수 정보를 주지 않았어요');
+    }
+    if (parsed.limitRemaining !== null) parts.push('결제 한도 잔액 ' + fmtUsd(parsed.limitRemaining));
+    parts.push(OR_QUOTA_NOTE);
+    return 'OpenRouter · ' + parts.join(' · ');
+  }
+
+  /* ---------- 태평양 시간(PT) 날짜 버킷 (DST 수동 계산 — Intl/timeZone 없이 어디서나 동일) ---------- */
+  function nthSundayUtcMs(year, month1to12, n, hourUtc) {
+    var firstDow = new Date(Date.UTC(year, month1to12 - 1, 1)).getUTCDay();
+    var day = 1 + ((7 - firstDow) % 7) + (n - 1) * 7;
+    return Date.UTC(year, month1to12 - 1, day, hourUtc, 0, 0, 0);
+  }
+  /* 미국 태평양 표준시/일광절약 오프셋(분): PST -480, PDT -420.
+   * DST: 3월 둘째 일요일 02:00 PST(=10:00 UTC) ~ 11월 첫째 일요일 02:00 PDT(=09:00 UTC). */
+  function ptOffsetMinutes(utcMs) {
+    var t = toNumOrNull(utcMs); if (t === null) t = Date.now();
+    var y = new Date(t).getUTCFullYear();
+    var start = nthSundayUtcMs(y, 3, 2, 10);
+    var end = nthSundayUtcMs(y, 11, 1, 9);
+    return (t >= start && t < end) ? -420 : -480;
+  }
+  function pacificDateKey(ms) {
+    var t = toNumOrNull(ms); if (t === null) t = Date.now();
+    var d = new Date(t + ptOffsetMinutes(t) * 60000);
+    return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate());
+  }
+  function dateKeyToDayNum(key) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ''));
+    if (!m) return NaN;
+    return Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000);
+  }
+
+  /* ---------- Gemini 로컬 사용량 저장소 (jai_usage_v1) ---------- */
+  function zeroUsageBucket() { return { requests: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0 }; }
+  function cleanUsageBucket(b) {
+    if (!b || typeof b !== 'object') return null;
+    return {
+      requests: floorNonNeg(b.requests) || 0,
+      promptTokens: floorNonNeg(b.promptTokens) || 0,
+      completionTokens: floorNonNeg(b.completionTokens) || 0,
+      totalTokens: floorNonNeg(b.totalTokens) || 0
+    };
+  }
+  function emptyUsageStore() { return { v: 1, days: {} }; }
+  /* 최근 7일(태평양 날짜 기준: 오늘 포함 7일)만 남기고 최신 7개 버킷으로 제한 */
+  function pruneUsage(store, now) {
+    var out = emptyUsageStore();
+    if (!store || typeof store !== 'object' || !store.days || typeof store.days !== 'object') return out;
+    var t = toNumOrNull(now); if (t === null) t = Date.now();
+    var todayNum = dateKeyToDayNum(pacificDateKey(t));
+    var keys = Object.keys(store.days).filter(function (k) {
+      var dn = dateKeyToDayNum(k);
+      return !isNaN(dn) && dn >= todayNum - (USAGE_KEEP_DAYS - 1);
+    });
+    keys.sort(function (a, b) { return dateKeyToDayNum(b) - dateKeyToDayNum(a) || (a < b ? 1 : -1); });
+    keys.slice(0, USAGE_KEEP_DAYS).forEach(function (k) { out.days[k] = store.days[k]; });
+    return out;
+  }
+  /* 저장소 정리 — 허용된 형식(날짜 키 · 숫자 카운트)만 남긴다. 예상 밖의 필드(키 등)는 버린다. */
+  function normalizeUsage(raw, now) {
+    var out = emptyUsageStore();
+    if (!raw || typeof raw !== 'object' || !raw.days || typeof raw.days !== 'object') return out;
+    Object.keys(raw.days).forEach(function (k) {
+      if (isNaN(dateKeyToDayNum(k))) return;
+      var day = raw.days[k];
+      if (!day || typeof day !== 'object') return;
+      var models = {};
+      var src = day.models && typeof day.models === 'object' ? day.models : {};
+      Object.keys(src).forEach(function (mid) {
+        var b = cleanUsageBucket(src[mid]);
+        var name = String(mid || '').trim().slice(0, 120);
+        if (name && b && b.requests > 0) models[name] = b;
+      });
+      var total = cleanUsageBucket(day.total);
+      if (!total || total.requests <= 0) {
+        total = zeroUsageBucket();
+        Object.keys(models).forEach(function (m) {
+          total.requests += models[m].requests;
+          total.promptTokens += models[m].promptTokens;
+          total.completionTokens += models[m].completionTokens;
+          total.totalTokens += models[m].totalTokens;
+        });
+      }
+      if (total.requests > 0) {
+        out.days[k] = { total: total, models: models, lastAt: toNumOrNull(day.lastAt) || 0 };
+      }
+    });
+    return pruneUsage(out, now);
+  }
+  /* Gemini 요청 1회 기록: { model, at(ms), usage(usageMetadata {prompt_tokens, completion_tokens, total_tokens}|null) }
+   * 저장소에는 숫자 카운트만 들어간다 — API 키·프롬프트·응답은 절대 저장하지 않는다. */
+  function recordGeminiUsage(store, opts) {
+    opts = opts || {};
+    var at = toNumOrNull(opts.at); if (at === null) at = Date.now();
+    var model = String(opts.model || 'unknown').trim().slice(0, 120) || 'unknown';
+    var out = normalizeUsage(store, at);
+    var key = pacificDateKey(at);
+    var day = out.days[key];
+    if (!day) day = out.days[key] = { total: zeroUsageBucket(), models: {}, lastAt: at };
+    var mb = day.models[model];
+    if (!mb) mb = day.models[model] = zeroUsageBucket();
+    mb.requests += 1;
+    day.total.requests += 1;
+    var u = opts.usage && typeof opts.usage === 'object' ? opts.usage : null;
+    if (u) {
+      var p = floorNonNeg(u.prompt_tokens), c = floorNonNeg(u.completion_tokens), tt = floorNonNeg(u.total_tokens);
+      if (tt === null && (p !== null || c !== null)) tt = (p || 0) + (c || 0);
+      if (p) { mb.promptTokens += p; day.total.promptTokens += p; }
+      if (c) { mb.completionTokens += c; day.total.completionTokens += c; }
+      if (tt) { mb.totalTokens += tt; day.total.totalTokens += tt; }
+    }
+    day.lastAt = at;
+    return out;
+  }
+  /* 오늘(태평양 시간) 이 기기에서 보낸 Gemini 요청 요약 — { date, requests, tokens, models:[{model, requests, tokens}] } */
+  function geminiToday(store, now) {
+    var t = toNumOrNull(now); if (t === null) t = Date.now();
+    var key = pacificDateKey(t);
+    var day = store && store.days && store.days[key] ? store.days[key] : null;
+    var models = [];
+    var req = 0, tok = 0;
+    if (day) {
+      Object.keys(day.models || {}).forEach(function (m) {
+        var b = cleanUsageBucket(day.models[m]) || zeroUsageBucket();
+        models.push({ model: m, requests: b.requests, tokens: b.totalTokens });
+      });
+      models.sort(function (a, b) { return b.requests - a.requests || (a.model < b.model ? -1 : (a.model > b.model ? 1 : 0)); });
+      var tot = cleanUsageBucket(day.total);
+      if (tot && tot.requests > 0) { req = tot.requests; tok = tot.totalTokens; }
+      else { models.forEach(function (m) { req += m.requests; tok += m.tokens; }); }
+    }
+    return { date: key, requests: req, tokens: tok, models: models };
+  }
+
+  /* ---------- 429 쿨다운 카운트다운 ---------- */
+  /* 남은 밀리초 → 'M:SS' (1시간 이상은 'H:MM:SS'), 0 이하는 '0:00' */
+  function formatCooldown(ms) {
+    var v = toNumOrNull(ms);
+    if (v === null || v <= 0) return '0:00';
+    var total = Math.ceil(v / 1000);
+    var h = Math.floor(total / 3600);
+    var m = Math.floor((total % 3600) / 60);
+    var s = total % 60;
+    if (h > 0) return h + ':' + pad2(m) + ':' + pad2(s);
+    return m + ':' + pad2(s);
+  }
+  /* jai_ratelimit_v1({ 'provider|model': untilMs }) → 활성 쿨다운 배열(만료 빠른 순) */
+  function activeCooldowns(rateLimited, now) {
+    var t = toNumOrNull(now); if (t === null) t = Date.now();
+    var out = [];
+    if (!rateLimited || typeof rateLimited !== 'object') return out;
+    Object.keys(rateLimited).forEach(function (k) {
+      var until = toNumOrNull(rateLimited[k]);
+      if (until === null || until <= t) return;
+      var i = k.indexOf('|');
+      var provider = i >= 0 ? k.slice(0, i) : k;
+      var model = i >= 0 ? k.slice(i + 1) : '';
+      out.push({ key: k, provider: provider, model: model, until: until, leftMs: until - t, left: formatCooldown(until - t) });
+    });
+    out.sort(function (a, b) { return a.until - b.until || (a.key < b.key ? -1 : (a.key > b.key ? 1 : 0)); });
+    return out;
+  }
+
+  /* ---------- 컴팩트 칩 모델 (사이드바 · 모바일 바 공용) ----------
+   * input: { keys, usage, rateLimited, orQuota:{status,parsed,error,at}, now }
+   * → [{ id:'or'|'gemini'|'cooldown', text, tone:'ok'|'warn'|'bad'|'', title, prefix?, cdText?, until? }]
+   *   키가 하나도 없으면 [] (조용히 숨김) */
+  function quotaChipModel(input) {
+    input = input || {};
+    var keys = input.keys || {};
+    var now = toNumOrNull(input.now); if (now === null) now = Date.now();
+    var chips = [];
+    var oq = input.orQuota || null;
+    if (keys.openrouter) {
+      if (oq && oq.status === 'ok' && oq.parsed && oq.parsed.ok) {
+        chips.push({ id: 'or', text: quotaChipText(oq.parsed), tone: quotaChipTone(oq.parsed), title: orChipTitle(oq.parsed) });
+      } else if (oq && oq.status === 'error') {
+        chips.push({ id: 'or', text: 'OR 오류', tone: 'warn', title: 'OpenRouter 한도를 불러오지 못했어요 · ' + (oq.error || '') });
+      } else {
+        chips.push({ id: 'or', text: 'OR …', tone: '', title: oq && oq.status === 'loading' ? 'OpenRouter 남은 한도 확인 중…' : 'OpenRouter 남은 한도 확인 대기 중' });
+      }
+    }
+    if (keys.gemini) {
+      var g = geminiToday(input.usage, now);
+      chips.push({ id: 'gemini', text: 'G 오늘 ' + g.requests + '회', tone: '', title: 'Gemini · 이 기기 집계 오늘 ' + g.requests + '회 (다른 앱 사용분 미포함 · 태평양 시간 자정 리셋)' });
+    }
+    var cds = activeCooldowns(input.rateLimited, now);
+    if (cds.length) {
+      var max = cds[cds.length - 1]; /* 만료가 가장 늦은 것 = 완전히 풀리는 시각 */
+      var prefix = '⏳ 429' + (cds.length > 1 ? ' ' + cds.length + '개' : '') + ' · ';
+      var cdText = formatCooldown(max.until - now);
+      chips.push({
+        id: 'cooldown', text: prefix + cdText, prefix: prefix, cdText: cdText, until: max.until, tone: 'warn',
+        title: '429 쿨다운 — ' + cds.map(function (c) { return c.provider + ' · ' + c.model + ' ' + c.left + ' 남음'; }).join(' / ')
+      });
+    }
+    return chips;
+  }
+
   /* ------------------------------------------------------------ export */
   root.JAI = {
     STORAGE: STORAGE,
@@ -2292,6 +2599,32 @@
     splitFreePaid: splitFreePaid,
     modelMenuNav: modelMenuNav,
     keyLinks: keyLinks,
+    Quota: {
+      STORE: QUOTA_STORE,
+      USAGE_KEEP_DAYS: USAGE_KEEP_DAYS,
+      AI_STUDIO_USAGE_URL: AI_STUDIO_USAGE_URL,
+      OPENROUTER_ACTIVITY_URL: OPENROUTER_ACTIVITY_URL,
+      OR_FREE_RESET_LABEL: OR_FREE_RESET_LABEL,
+      OR_QUOTA_NOTE: OR_QUOTA_NOTE,
+      HONEST_GEMINI_NOTE: HONEST_GEMINI_NOTE,
+      fmtUsd: fmtUsd,
+      fmtCount: fmtCount,
+      openRouterQuotaRequest: openRouterQuotaRequest,
+      parseOpenRouterKey: parseOpenRouterKey,
+      quotaChipText: quotaChipText,
+      quotaChipTone: quotaChipTone,
+      orChipTitle: orChipTitle,
+      ptOffsetMinutes: ptOffsetMinutes,
+      pacificDateKey: pacificDateKey,
+      dateKeyToDayNum: dateKeyToDayNum,
+      normalizeUsage: normalizeUsage,
+      recordGeminiUsage: recordGeminiUsage,
+      pruneUsage: pruneUsage,
+      geminiToday: geminiToday,
+      formatCooldown: formatCooldown,
+      activeCooldowns: activeCooldowns,
+      chipModel: quotaChipModel
+    },
     Sync: {
       STORE: SYNC_STORE,
       DEFAULT_FIREBASE_CONFIG: DEFAULT_FIREBASE_CONFIG,

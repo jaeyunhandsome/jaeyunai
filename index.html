@@ -59,6 +59,11 @@
         <span id="syncMiniDot" class="sb-sync-dot" aria-hidden="true"></span>
         <span class="sb-sync-meta"><span id="syncMiniLabel" class="sb-sync-label">☁ 동기화</span><span id="syncMiniSub" class="sb-sync-sub">로그인 필요</span></span>
       </button>
+      <button id="quotaMiniBtn" class="sb-quota" type="button" aria-label="남은 한도 자세히 보기" title="남은 한도">
+        <span class="sb-quota-ic" aria-hidden="true">📊</span>
+        <span id="quotaMiniChips" class="sb-quota-chips"></span>
+        <span class="sb-quota-caret" aria-hidden="true">›</span>
+      </button>
       <button id="settingsBtn" class="sb-settings" type="button">⚙ API 설정 <span id="keyStatusMini" class="key-mini">0/5</span></button>
     </div>
   </aside>
@@ -141,6 +146,11 @@
 
     <!-- 공용 입력창 -->
     <footer id="composer" class="composer">
+      <button id="quotaBar" class="quota-bar" type="button" aria-label="남은 한도 자세히 보기" title="남은 한도" hidden>
+        <span class="quota-bar-ic" aria-hidden="true">📊</span>
+        <span id="quotaBarChips" class="quota-bar-chips"></span>
+        <span class="quota-bar-caret" aria-hidden="true">›</span>
+      </button>
       <div id="attachRow" class="attach-row" hidden></div>
       <div class="composer-box">
         <button id="attachBtn" class="icon-btn composer-ic" type="button" aria-label="파일 첨부 (이미지·PDF·텍스트·코드)" title="파일 첨부 (이미지·PDF·텍스트·코드)">📎</button>
@@ -165,6 +175,11 @@
       <p class="note">🔒 GitHub Pages는 공개 정적 호스팅입니다. API 키는 이 브라우저의 <code>localStorage</code>(<code>jai_keys_v1</code>)에만 저장되며, GitHub이나 다른 서버로 가지 않고 <b>선택한 AI 제공사로만 직접</b> 전송돼요. 공용 PC에서는 사용 후 키를 삭제하세요.</p>
 
       <div id="providerCards" class="provider-cards"></div>
+
+      <section class="settings-sec quota-sec" id="quotaSection" aria-labelledby="quotaTitle">
+        <h3 id="quotaTitle">📊 남은 한도 <span class="badge muted">OpenRouter 실제 한도 · Gemini 이 기기 집계</span></h3>
+        <div id="quotaSecBody" class="quota-body"></div>
+      </section>
 
       <section class="settings-sec sync-sec" id="syncSection" aria-labelledby="syncTitle">
         <h3 id="syncTitle">☁ 동기화 <span class="badge muted">Google 계정 · 실시간</span></h3>
@@ -290,6 +305,19 @@
         <h3>앱 정보</h3>
         <p class="hint">JaeyunAI · 정적 BYOK AI 허브 · 대화는 이 브라우저(<code>jai_sessions_v1</code>)에만 저장돼요. · <a href="https://jaeyunhandsome.github.io/jaeyunai/" target="_blank" rel="noopener noreferrer">jaeyunhandsome.github.io/jaeyunai</a></p>
       </section>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────────────────── 📊 남은 한도 모달 ───────────────────────────── -->
+<div id="quotaModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="quotaModalTitle" hidden>
+  <div class="modal-card quota-card">
+    <div class="modal-head">
+      <h2 id="quotaModalTitle">📊 남은 한도</h2>
+      <button id="quotaCloseBtn" class="icon-btn" type="button" aria-label="남은 한도 닫기">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="quotaModalBody" class="quota-body"></div>
     </div>
   </div>
 </div>

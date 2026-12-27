@@ -887,3 +887,85 @@ body.mode-compare .attach-row { max-width: 1200px; }
   font: 13px/1.5 var(--font);
   box-shadow: 0 12px 40px rgba(0, 0, 0, .6);
 }
+
+/* ───────────────────────── 📊 남은 한도 (사이드바 칩 · 모바일 바 · 상세 패널) ─────────────────────────
+ * 플랫: 그라데이션·글로우·그림자 없음. 사이드바(≥900px)는 하단 칩, 모바일(<900px)은 입력창 위 얇은 바(흐름 안 — 전송 버튼과 겹침 0). */
+.sb-quota {
+  display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0;
+  padding: 7px 9px; border-radius: 10px; cursor: pointer; text-align: left;
+  border: 1px solid var(--line); background: transparent; color: var(--muted);
+  font-size: 12.5px; font-weight: 700;
+}
+.sb-quota:hover, .sb-quota[aria-expanded="true"] { background: var(--surface); border-color: var(--accent-line); color: var(--text); }
+.sb-quota-ic { flex: 0 0 auto; font-size: 13px; line-height: 1; }
+.sb-quota-chips { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.sb-quota-caret, .quota-bar-caret { flex: 0 0 auto; color: var(--dim); font-size: 13px; line-height: 1; }
+.q-chip {
+  display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto;
+  font-size: 11px; font-weight: 800; line-height: 1.45; padding: 1px 7px; border-radius: 999px;
+  border: 1px solid var(--line2); background: var(--surface); color: var(--muted);
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.q-chip.ok { color: #d8ccff; border-color: var(--accent-line); background: var(--accent-soft); }
+.q-chip.warn { color: #fcd34d; border-color: rgba(251, 191, 36, .42); background: rgba(251, 191, 36, .1); }
+.q-chip.bad { color: #fca5a5; border-color: rgba(248, 113, 113, .5); background: rgba(248, 113, 113, .14); }
+.q-chip .q-cd-num { font-variant-numeric: tabular-nums; }
+
+/* 모바일(<900px): 입력창 바로 위, 일반 흐름 안의 얇은 바 — 떠 있는 요소 아님(전송 버튼·입력창과 겹침 0) */
+.quota-bar {
+  display: none; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; max-width: 860px; margin: 0 auto 5px; padding: 3px 10px; min-height: 26px; min-width: 0;
+  border-radius: 999px; border: 1px solid var(--line); background: var(--card2); color: var(--muted);
+  cursor: pointer; font-size: 11px; text-align: center;
+}
+.quota-bar:hover, .quota-bar:active, .quota-bar[aria-expanded="true"] { border-color: var(--accent-line); color: var(--text); }
+.quota-bar-ic { flex: 0 0 auto; font-size: 11px; line-height: 1; }
+.quota-bar-chips { display: flex; align-items: center; justify-content: center; gap: 4px 7px; min-width: 0; overflow: hidden; white-space: nowrap; }
+body.mode-compare .quota-bar { max-width: 1200px; }
+@media (max-width: 899px) {
+  .sb-quota { display: none; }
+  .quota-bar { display: flex; }
+}
+@media (max-width: 359px) {
+  .quota-bar { padding: 3px 8px; gap: 4px; font-size: 10.5px; }
+  .quota-bar-chips { gap: 3px 5px; }
+  .q-chip { font-size: 10.5px; padding: 1px 6px; }
+}
+
+/* 상세 패널 (모달 · ⚙ API 설정 공용) */
+.quota-card { width: min(560px, 100%); }
+.quota-body { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.quota-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.quota-item {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
+  padding: 9px 11px; border: 1px solid var(--line); border-radius: 12px; background: var(--card);
+}
+.quota-item-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.quota-name { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 800; color: var(--text); min-width: 0; }
+.quota-tag {
+  margin-left: auto; flex: 0 0 auto; font-size: 10.5px; font-weight: 800; line-height: 1.5; padding: 1px 7px;
+  border-radius: 999px; border: 1px solid var(--line2); background: var(--surface); color: var(--muted); white-space: nowrap;
+}
+.quota-tag.on { color: #d8ccff; border-color: var(--accent-line); background: var(--accent-soft); }
+.quota-tag.warn { color: #fcd34d; border-color: rgba(251, 191, 36, .42); background: rgba(251, 191, 36, .1); }
+.quota-tag.bad { color: #fca5a5; border-color: rgba(248, 113, 113, .5); background: rgba(248, 113, 113, .14); }
+.quota-big { font-size: 13px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.quota-big b { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent); }
+.quota-big b.ok { color: var(--accent); }
+.quota-big b.warn { color: var(--warn); }
+.quota-big b.bad { color: var(--bad); }
+.quota-meter { height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.quota-meter > span { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.quota-meter.warn > span { background: var(--warn); }
+.quota-meter.bad > span { background: var(--bad); }
+.quota-line { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.55; overflow-wrap: anywhere; }
+.quota-line b { color: var(--text); }
+.quota-err { margin: 0; font-size: 12px; color: #fca5a5; line-height: 1.55; overflow-wrap: anywhere; }
+.quota-models { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.quota-model-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; font-size: 12px; color: var(--muted); }
+.quota-model-row code { min-width: 0; font-family: var(--mono); font-size: 11.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quota-model-row span { flex: 0 0 auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.quota-cd-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; font-size: 12px; color: var(--muted); }
+.quota-cd-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quota-cd-left { flex: 0 0 auto; font-weight: 800; color: #fcd34d; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.quota-quiet { margin: 0; }
