@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JaeyunAI 임시 QA — PDF 첨부 320/360/390/1920 (검증 후 제거)</title>
+<style>
+  body { background:#090c10; color:#e8edf4; font-family:monospace; margin:10px; }
+  iframe { border:1px solid #2a3342; background:#090c10; }
+  pre { white-space:pre-wrap; font-size:12px; }
+</style>
+</head>
+<body>
+<h3>JaeyunAI 임시 QA — PDF 첨부 채팅·비교 320/360/390/1920px 가로 넘침 (검증 후 제거)</h3>
+<div id="frames"></div>
+<pre id="out">measuring…</pre>
+<script>
+(function(){
+  var WIDTHS = [320, 360, 390, 1920];
+  var HEIGHT = 1000;
+  var LS_KEYS = ['jai_keys_v1','jai_sessions_v1','jai_settings_v1','jai_trash_v1','jai_active_v1','jai_ratelimit_v1'];
+  var snap = {};
+  LS_KEYS.forEach(function(k){ try { snap[k] = localStorage.getItem(k); } catch(e){} });
+  function restore(){ LS_KEYS.forEach(function(k){ try { if (snap[k] === null) localStorage.removeItem(k); else localStorage.setItem(k, snap[k]); } catch(e){} }); }
+  var PDF_B64 = 'JVBERi0xLjcKJcK1wrYKJSBXcml0dGVuIGJ5IE11UERGIDEuMjguNgoKMSAwIG9iago8PC9UeXBlL0NhdGFsb2cvUGFnZXMgMiAwIFIvSW5mbzw8L1Byb2R1Y2VyKE11UERGIDEuMjguNik+Pj4+CmVuZG9iagoKMiAwIG9iago8PC9UeXBlL1BhZ2VzL0NvdW50IDMvS2lkc1s0IDAgUiAxNSAwIFIgMjIgMCBSXT4+CmVuZG9iagoKMyAwIG9iago8PC9Gb250PDwva29yZWEgNSAwIFI+Pj4+CmVuZG9iagoKNCAwIG9iago8PC9UeXBlL1BhZ2UvTWVkaWFCb3hbMCAwIDU5NSA4NDJdL1JvdGF0ZSAwL1Jlc291cmNlcyAzIDAgUi9QYXJlbnQgMiAwIFIvQ29udGVudHNbOCAwIFIgOSAwIFIgMTAgMCBSIDExIDAgUiAxMiAwIFIgMTMgMCBSXT4+CmVuZG9iagoKNSAwIG9iago8PC9UeXBlL0ZvbnQvU3VidHlwZS9UeXBlMC9CYXNlRm9udC9Eb3R1bS9FbmNvZGluZy9VbmlLUy1VVEYxNi1IL0Rlc2NlbmRhbnRGb250c1s2IDAgUl0+PgplbmRvYmoKCjYgMCBvYmoKPDwvVHlwZS9Gb250L1N1YnR5cGUvQ0lERm9udFR5cGUwL0Jhc2VGb250L0RvdHVtL0NJRFN5c3RlbUluZm88PC9SZWdpc3RyeShBZG9iZSkvT3JkZXJpbmcoS29yZWExKS9TdXBwbGVtZW50IDI+Pi9Gb250RGVzY3JpcHRvciA3IDAgUj4+CmVuZG9iagoKNyAwIG9iago8PC9UeXBlL0ZvbnREZXNjcmlwdG9yL0ZvbnROYW1lKERvdHVtKS9Gb250QkJveFstMjAwIC0yMDAgMTIwMCAxMjAwXS9GbGFncyA0L0l0YWxpY0FuZ2xlIDAvQXNjZW50IDEwMDAvRGVzY2VudCAtMjAwL1N0ZW1WIDgwPj4KZW5kb2JqCgo4IDAgb2JqCjw8L0xlbmd0aCA5Mi9GaWx0ZXIvRmxhdGVEZWNvZGU+PgpzdHJlYW0KeNrjKuRyCuEyVDAAQkMFUzMFczMjhZBcLv3s/KLURAVDC4WQNIVoGwMDY0MDA6NUIDZINjS2SDFOTQaxU8yAbHMzkJxBYrJhcrKZpYldbIgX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YW0KZW5kb2JqCgoyNSAwIG9iago8PC9MZW5ndGggMTIxL0ZpbHRlci9GbGF0ZURlY29kZT4+CnN0cmVhbQp42jWKvQrCUAyF9zxF3sDk/rYgDoJLNyGbOHiT20VE6vsPprTlcODwnQ8WuAowkocxFyxDQfnA6f399RdyQJnxcbbYtUVNLcwjUSCiyM2GpHWkg6lld/xad662e05WWPu+w8YTE+Xk3XwyU458ecoEN4E7/AHn7CPLCmVuZHN0cmVhbQplbmRvYmoKCjI2IDAgb2JqCjw8L0xlbmd0aCAxMzYvRmlsdGVyL0ZsYXRlRGVjb2RlPj4Kc3RyZWFtCnjaHYuxCgIxEET7fMX+gbO57F4CYiHY2AnpxCLZPRsR0f8vTI5hGN4wE77hXAMThphESRVU3+Hw+vy2RhypPul+dJXkIsXQzWM0YGlAhElh44VtLZjctgWmPc9sYzU7IDEgaXhnFy3z49qycbZeVtt7zWYZyaKbo+Uet3R61Gu41HALf4WzKdUKZW5kc3RyZWFtCmVuZG9iagoKMjcgMCBvYmoKPDwvVGl0bGU8RkVGRkMxMzhEM0VDMDAyMEQ2MzhENzYxMDAyMEM4MTVCOUFDMDAyMEIxNzhEMkI4MDAyMDAwMjhEMTRDQzJBNEQyQjgwMDIwMDA1MDAwNDQwMDQ2MDAyOT4vQXV0aG9yKHRlc3QpPj4KZW5kb2JqCgp4cmVmCjAgMjgKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDQyIDAwMDAwIG4gCjAwMDAwMDAxMjAgMDAwMDAgbiAKMDAwMDAwMDE4NiAwMDAwMCBuIAowMDAwMDAwMjI4IDAwMDAwIG4gCjAwMDAwMDAzNjkgMDAwMDAgbiAKMDAwMDAwMDQ3NSAwMDAwMCBuIAowMDAwMDAwNjI3IDAwMDAwIG4gCjAwMDAwMDA3NzAgMDAwMDAgbiAKMDAwMDAwMDkzMCAwMDAwMCBuIAowMDAwMDAxMTM5IDAwMDAwIG4gCjAwMDAwMDEzNDQgMDAwMDAgbiAKMDAwMDAwMTU0MiAwMDAwMCBuIAowMDAwMDAxNzMwIDAwMDAwIG4gCjAwMDAwMDE5MjYgMDAwMDAgbiAKMDAwMDAwMTk2OSAwMDAwMCBuIAowMDAwMDAyMTA3IDAwMDAwIG4gCjAwMDAwMDIyODcgMDAwMDAgbiAKMDAwMDAwMjQ1OSAwMDAwMCBuIAowMDAwMDAyNjQ4IDAwMDAwIG4gCjAwMDAwMDI4MzMgMDAwMDAgbiAKMDAwMDAwMzA1NyAwMDAwMCBuIAowMDAwMDAzMTAwIDAwMDAwIG4gCjAwMDAwMDMyMzEgMDAwMDAgbiAKMDAwMDAwMzQwMiAwMDAwMCBuIAowMDAwMDAzNjExIDAwMDAwIG4gCjAwMDAwMDM4MDIgMDAwMDAgbiAKMDAwMDAwNDAwOCAwMDAwMCBuIAoKdHJhaWxlcgo8PC9TaXplIDI4L0luZm8gMjcgMCBSL1Jvb3QgMSAwIFIvSURbPDU1MTVDMkE0M0FDM0IyNzA3M0MyODBDMjg3NDQwNTY1Pjw1MUEzNjFEMUUzOEFFRTk2RDBEMjg4ODYxRDI2MUI1Nz5dPj4Kc3RhcnR4cmVmCjQxMzkKJSVFT0YK';
+  var LONG_NAME = '2027학년도_대입_수시_세포호흡_정리노트_최종본_긴파일명_테스트.pdf';
+  var pdfMeta = { type:'pdf', name: LONG_NAME, size: 4848, pageCount: 3 };
+  var now = Date.now();
+  var chatSess = { id:'qa-chat', mode:'chat', title:'QA PDF 채팅', model:{provider:'gemini',model:'gemini-3.5-flash-lite'},
+    messages:[
+      { id:'qa-m1', role:'user', content:'이 PDF 요약해 줘', attachments:[pdfMeta], createdAt: now - 2000 },
+      { id:'qa-m2', role:'assistant', content:'QA 답변입니다.', provider:'gemini', model:'gemini-3.5-flash-lite', status:'done', elapsedMs: 120, tokens: 10, createdAt: now - 1000 }
+    ], createdAt: now - 2000, updatedAt: now };
+  var cmpSess = { id:'qa-cmp', mode:'compare', title:'QA PDF 비교',
+    models:[{provider:'gemini',model:'gemini-3.5-flash-lite'},{provider:'openrouter',model:'openrouter/free'}],
+    rounds:[{ id:'qa-r1', prompt:'이 PDF에서 세포 호흡 3단계를 요약해 줘', attachments:[pdfMeta], createdAt: now - 500,
+      results:[
+        { resKey:'gemini|gemini-3.5-flash-lite', provider:'gemini', model:'gemini-3.5-flash-lite', text:'QA Gemini 답변', status:'done', elapsedMs: 90, chars: 12, tokens: 6 },
+        { resKey:'openrouter|openrouter/free', provider:'openrouter', model:'openrouter/free', text:'QA OpenRouter 답변', status:'done', elapsedMs: 95, chars: 15, tokens: 8 }
+      ] }], createdAt: now - 500, updatedAt: now };
+  var settings = { systemPrompt:'', temperature:0.7,
+    models:{ openrouter:'openrouter/free', gemini:'gemini-3.5-flash-lite', openai:'gpt-6.2-sol', anthropic:'claude-sonnet-5-6' },
+    customModels:{}, modelLists:{}, cmpSelection:[{provider:'gemini',model:'gemini-3.5-flash-lite'},{provider:'openrouter',model:'openrouter/free'}], synthesisJudge:null };
+  var keys = { openrouter:'sk-or-v1-qa-test', gemini:'qa-gemini-key' };
+  try {
+    localStorage.setItem('jai_keys_v1', JSON.stringify(keys));
+    localStorage.setItem('jai_sessions_v1', JSON.stringify([cmpSess, chatSess]));
+    localStorage.setItem('jai_settings_v1', JSON.stringify(settings));
+    localStorage.setItem('jai_trash_v1', '[]');
+    localStorage.setItem('jai_active_v1', JSON.stringify({ chat:'qa-chat', compare:'qa-cmp' }));
+    localStorage.setItem('jai_ratelimit_v1', '{}');
+  } catch (e) { document.getElementById('out').textContent = 'LS error ' + e; return; }
+
+  function b64ToBytes(b) { var bin = atob(b); var u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+
+  function mockFetch(win) {
+    var calls = [];
+    win.__qaCalls = calls;
+    win.fetch = function (url, init) {
+      var u = String(url);
+      var isGemini = u.indexOf('generativelanguage.googleapis.com') !== -1;
+      var isOR = u.indexOf('openrouter.ai') !== -1;
+      if (init && String(init.method || 'GET').toUpperCase() === 'POST' && (isGemini || isOR)) {
+        var body = null; try { body = JSON.parse(init.body || '{}'); } catch (e) {}
+        calls.push({ provider: isGemini ? 'gemini' : 'openrouter', url: u, body: body });
+        var text = isGemini
+          ? 'data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: '[QA Gemini] 답변입니다.' }] } }] }) + '\n\n'
+          : 'data: ' + JSON.stringify({ choices: [{ delta: { content: '[QA OpenRouter] 답변입니다.' } }] }) + '\n\n' + 'data: [DONE]\n\n';
+        var bytes = new win.TextEncoder().encode(text);
+        var stream = new win.ReadableStream({ start: function (c) { c.enqueue(bytes); c.close(); } });
+        return Promise.resolve(new win.Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
+      }
+      return win.__qaOrigFetch(url, init);
+    };
+  }
+
+  var results = [];
+  function runNext(idx) {
+    if (idx >= WIDTHS.length) {
+      try { restore(); } catch (e) {}
+      document.getElementById('out').textContent = JSON.stringify(results, null, 1);
+      window.__qaDone = true;
+      return;
+    }
+    runFrame(WIDTHS[idx], function (r) { results.push(r); runNext(idx + 1); });
+  }
+
+  function runFrame(W, done) {
+    var f = document.createElement('iframe');
+    f.style.width = W + 'px'; f.style.height = HEIGHT + 'px'; f.style.border = '0';
+    f.src = './index.html?qa=' + W + '&cb=' + Date.now();
+    document.getElementById('frames').appendChild(f);
+    f.addEventListener('load', function () {
+      var win = f.contentWindow, doc = f.contentDocument;
+      var n = 0;
+      function ov() { return Math.max(doc.documentElement.scrollWidth - win.innerWidth, doc.body.scrollWidth - doc.body.clientWidth); }
+      function rect(el) { var b = el.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width) }; }
+      function finish(r) { r.w = W; try { f.remove(); } catch (e) {} done(r); }
+      function waitFor(cond, ms, cb) { var t0 = Date.now(); (function loop() { try { if (cond()) return cb(true); } catch (e) {} if (Date.now() - t0 > ms) return cb(false); setTimeout(loop, 80); })(); }
+      function dropPdf() {
+        var bytes = b64ToBytes(PDF_B64);
+        var file = new win.File([bytes], LONG_NAME, { type: 'application/pdf' });
+        var dt = new win.DataTransfer(); dt.items.add(file);
+        var comp = doc.getElementById('composer');
+        ['dragenter', 'dragover', 'drop'].forEach(function (t) { comp.dispatchEvent(new win.DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt })); });
+      }
+      function waitReady() {
+        if (win.JAI_APP_READY) return start();
+        if (n++ > 300) return finish({ error: 'not ready' });
+        setTimeout(waitReady, 50);
+      }
+      function start() {
+        var r = { w: W };
+        try {
+          if (!win.__qaOrigFetch) win.__qaOrigFetch = win.fetch.bind(win);
+          mockFetch(win);
+          r.chatInitialOverflow = ov();
+          r.chatInitialChips = doc.querySelectorAll('.msg-attachments .pdf-chip').length;
+          dropPdf();
+          r.dragOverClassAfterDrop = doc.getElementById('composer').className;
+          r.pendingChipShown = !!doc.querySelector('.attach-pending.pdf-chip');
+          waitFor(function () { var c = doc.querySelector('.attach-pending.pdf-chip'); return c && c.textContent.indexOf('읽는 중') === -1 && c.textContent.indexOf('쪽') !== -1; }, 15000, function (ok) {
+            r.pdfProcessed = ok;
+            var chip = doc.querySelector('.attach-pending.pdf-chip');
+            r.pendingChipText = chip ? chip.innerText.replace(/\s+/g, ' ').trim() : null;
+            r.pendingChipRect = chip ? rect(chip) : null;
+            r.pendingChipOverflow = chip ? chip.scrollWidth - chip.clientWidth : null;
+            var row = doc.getElementById('attachRow');
+            r.attachRowOverflow = row.scrollWidth - row.clientWidth;
+            r.chatOverflowWithPending = ov();
+            var ta = doc.getElementById('promptInput');
+            ta.value = '이 PDF를 요약해 줘';
+            ta.dispatchEvent(new win.Event('input', { bubbles: true }));
+            doc.getElementById('sendBtn').click();
+            waitFor(function () { return win.__qaCalls.length >= 1 && !doc.querySelector('.msg.assistant.streaming'); }, 9000, function (ok2) {
+              r.chatSendDone = ok2;
+              var c0 = win.__qaCalls[0];
+              if (c0) {
+                var b0 = JSON.stringify(c0.body);
+                r.chatCall1 = { provider: c0.provider, hasInlinePdf: b0.indexOf('application/pdf') !== -1, hasP1: b0.indexOf('[p.1]') !== -1 };
+              }
+              var mchip = doc.querySelector('.msg-attachments .pdf-chip');
+              r.msgChipText = mchip ? mchip.innerText.replace(/\s+/g, ' ').trim() : null;
+              r.msgChipRect = mchip ? rect(mchip) : null;
+              r.msgChipOverflow = mchip ? mchip.scrollWidth - mchip.clientWidth : null;
+              r.chatOverflowAfterSend = ov();
+              doc.getElementById('modeCompareBtn').click();
+              setTimeout(function () {
+                r.compareOverflow = ov();
+                var pchip = doc.querySelector('.cmp-prompt .pdf-chip');
+                r.cmpPromptChipText = pchip ? pchip.innerText.replace(/\s+/g, ' ').trim() : null;
+                r.cmpPromptChipRect = pchip ? rect(pchip) : null;
+                r.cmpPromptChipOverflow = pchip ? pchip.scrollWidth - pchip.clientWidth : null;
+                var pp = doc.querySelector('.cmp-prompt');
+                r.cmpPromptOverflow = pp ? pp.scrollWidth - pp.clientWidth : null;
+                r.compareCards = doc.querySelectorAll('.cmp-card').length;
+                dropPdf();
+                waitFor(function () { var c = doc.querySelector('.attach-pending.pdf-chip'); return c && c.textContent.indexOf('읽는 중') === -1 && c.textContent.indexOf('쪽') !== -1; }, 15000, function (ok3) {
+                  r.comparePdfProcessed = ok3;
+                  r.compareOverflowWithPending = ov();
+                  var row2 = doc.getElementById('attachRow');
+                  r.compareAttachRowOverflow = row2.scrollWidth - row2.clientWidth;
+                  var ta2 = doc.getElementById('promptInput');
+                  ta2.value = '비교 질문';
+                  ta2.dispatchEvent(new win.Event('input', { bubbles: true }));
+                  var before = win.__qaCalls.length;
+                  doc.getElementById('sendBtn').click();
+                  waitFor(function () { return win.__qaCalls.length >= before + 2 && !doc.querySelector('.cmp-card.status-streaming'); }, 9000, function (ok4) {
+                    r.compareSendDone = ok4;
+                    r.compareCalls = win.__qaCalls.slice(before).map(function (c) { var b = JSON.stringify(c.body); return { provider: c.provider, hasInlinePdf: b.indexOf('application/pdf') !== -1, hasP1: b.indexOf('[p.1]') !== -1 }; });
+                    r.compareOverflowAfterSend = ov();
+                    r.rounds = doc.querySelectorAll('.cmp-round').length;
+                    finish(r);
+                  });
+                });
+              }, 500);
+            });
+          });
+        } catch (e) { r.error = String(e && e.stack || e); finish(r); }
+      }
+      waitReady();
+    });
+  }
+  runNext(0);
+})();
+</script>
+</body>
+</html>
