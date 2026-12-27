@@ -425,16 +425,29 @@
     if (renaming) {
       body = '<input class="sess-rename" type="text" data-rename="' + esc(s.id) + '" value="' + esc(s.title) + '" maxlength="80" aria-label="대화 이름">';
     } else {
-      var tagLine = (s.folder ? '📁 ' + s.folder : '') + ((s.tags && s.tags.length) ? ((s.folder ? ' · ' : '') + s.tags.map(function (t) { return '#' + t; }).join(' ')) : '');
-      body = '<div class="sess-meta"><div class="sess-title">' + (s.pinned ? '📌 ' : '') + esc(s.title) + '</div><div class="sess-sub">' + esc(sub) + '</div>' +
+      var tagLine = (s.folder ? s.folder : '') + ((s.tags && s.tags.length) ? ((s.folder ? ' · ' : '') + s.tags.map(function (t) { return '#' + t; }).join(' ')) : '');
+      body = '<div class="sess-meta"><div class="sess-title">' + esc(s.title) + '</div><div class="sess-sub">' + esc(sub) + '</div>' +
         (tagLine ? '<div class="sess-sub sess-tags">' + esc(tagLine) + '</div>' : '') + '</div>' +
-        '<button class="sess-act" type="button" data-act="pin" title="' + (s.pinned ? '고정 해제' : '맨 위에 고정') + '" aria-label="고정 토글">' + (s.pinned ? '📌' : '📍') + '</button>' +
-        '<button class="sess-act" type="button" data-act="organize" title="폴더·태그 편집" aria-label="폴더 태그 편집">🏷</button>' +
-        '<button class="sess-act" type="button" data-act="rename" title="이름 바꾸기" aria-label="이름 바꾸기">✏</button>' +
-        '<button class="sess-act" type="button" data-act="delete" title="삭제" aria-label="삭제">🗑</button>';
+        '<button class="sess-act' + (s.pinned ? ' on' : '') + '" type="button" data-act="pin" title="' + (s.pinned ? '고정 해제' : '맨 위에 고정') + '" aria-label="고정 토글" aria-pressed="' + (s.pinned ? 'true' : 'false') + '">' + sessIcon('pin') + '</button>' +
+        '<button class="sess-act" type="button" data-act="organize" title="폴더·태그 편집" aria-label="폴더 태그 편집">' + sessIcon('tag') + '</button>' +
+        '<button class="sess-act" type="button" data-act="rename" title="이름 바꾸기" aria-label="이름 바꾸기">' + sessIcon('edit') + '</button>' +
+        '<button class="sess-act" type="button" data-act="delete" title="삭제" aria-label="삭제">' + sessIcon('trash') + '</button>';
     }
     return '<div class="sess-item' + (active ? ' active' : '') + '" data-sid="' + esc(s.id) + '" role="button" tabindex="0"' + (active ? ' aria-current="true"' : '') + '>' +
       '<span class="sess-ic">' + ic + '</span>' + body + '</div>';
+  }
+
+
+  /* 사이드바 액션 아이콘 — 선형 SVG로 통일 (컬러 이모지 혼용 제거) */
+  function sessIcon(name) {
+    var paths = {
+      pin: '<path d="M12 17v5"/><path d="M9 3h6l1 7 3 3H5l3-3z"/>',
+      tag: '<path d="M12 2H2v10l9.3 9.3a1 1 0 0 0 1.4 0l8.6-8.6a1 1 0 0 0 0-1.4z"/><circle cx="7" cy="7" r="1.4"/>',
+      edit: '<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>',
+      trash: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/>',
+      folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'
+    };
+    return '<svg class="sess-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || '') + '</svg>';
   }
 
   function renderSidebar() {
@@ -461,8 +474,8 @@
     } else {
       var lastGroup = null;
       shown.forEach(function (s) {
-        var group = s.pinned ? '📌 고정' : (s.folder ? '📁 ' + s.folder : '');
-        if (group && group !== lastGroup) html += '<div class="sess-group">' + esc(group) + '</div>';
+        var group = s.pinned ? '고정' : (s.folder || ''); var groupIc = s.pinned ? sessIcon('pin') : (s.folder ? sessIcon('folder') : '');
+        if (group && group !== lastGroup) html += '<div class="sess-group">' + groupIc + '<span>' + esc(group) + '</span></div>';
         lastGroup = group;
         html += sessionItemHtml(s, s.id === activeId);
       });
@@ -1300,10 +1313,19 @@
     el.sendBtn.hidden = streaming;
     el.sendBtn.disabled = streaming;
     var cmp = state.mode === 'compare';
-    el.promptInput.placeholder = cmp ? '여러 모델에 같은 질문을 보내 보세요… (Enter로 비교 실행)' : '메시지 입력… (Enter 전송 · Shift+Enter 줄바꿈)';
+    var narrow = window.matchMedia && window.matchMedia('(max-width: 599px)').matches;
+    el.promptInput.placeholder = narrow
+      ? (cmp ? '비교 질문 입력…' : '메시지 입력…')
+      : (cmp ? '여러 모델에 같은 질문을 보내 보세요… (Enter로 비교 실행)' : '메시지 입력… (Enter 전송 · Shift+Enter 줄바꿈)');
     el.composerHint.textContent = cmp ? 'Enter 비교 실행 · Shift+Enter 줄바꿈 · 카드별 ■로 하나씩 멈출 수 있어요' : 'Enter 전송 · Shift+Enter 줄바꿈 · 📎로 이미지·PDF·텍스트 첨부';
     document.body.classList.toggle('mode-compare', cmp);
     renderContextBar();
+  }
+  if (window.matchMedia) {
+    var narrowMq = window.matchMedia('(max-width: 599px)');
+    var onNarrowChange = function () { updateComposerState(); };
+    if (narrowMq.addEventListener) narrowMq.addEventListener('change', onNarrowChange);
+    else if (narrowMq.addListener) narrowMq.addListener(onNarrowChange);
   }
   function renderContextBar() {
     if (!el.contextBar) return;

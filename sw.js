@@ -1,7 +1,7 @@
 /* JaeyunAI sw.js — network-first 정적 앱 셸 캐시.
  * AI API(OpenRouter · OpenAI · Gemini · Anthropic) 요청과 POST·외부 출처 요청은 절대 가로채거나 캐시하지 않는다.
  * Firebase Auth / Firestore 요청(googleapis.com · gstatic.com · identitytoolkit)도 절대 가로채거나 캐시하지 않는다. */
-const CACHE = 'jaeyunai-v11';
+const CACHE = 'jaeyunai-v12';
 const ASSETS = [
   './',
   './index.html',
