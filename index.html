@@ -20,6 +20,7 @@
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="./core.js"></script>
 <script defer src="./app.js"></script>
+<script defer src="./bridge-integration.js"></script>
 </head>
 <body>
 <div id="app" class="app">
@@ -58,7 +59,7 @@
         <span id="syncMiniDot" class="sb-sync-dot" aria-hidden="true"></span>
         <span class="sb-sync-meta"><span id="syncMiniLabel" class="sb-sync-label">☁ 동기화</span><span id="syncMiniSub" class="sb-sync-sub">로그인 필요</span></span>
       </button>
-      <button id="settingsBtn" class="sb-settings" type="button">⚙ API 설정 <span id="keyStatusMini" class="key-mini">0/4</span></button>
+      <button id="settingsBtn" class="sb-settings" type="button">⚙ API 설정 <span id="keyStatusMini" class="key-mini">0/5</span></button>
     </div>
   </aside>
   <div id="sbBackdrop" class="sb-backdrop"></div>
@@ -249,6 +250,15 @@
               <li><a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">console.anthropic.com/settings/keys</a> 접속 → 로그인</li>
               <li><b>Create Key</b> → <code>sk-ant-api03-…</code> 복사</li>
               <li>입력란에 붙여넣고 <b>저장</b> → <b>연결 테스트</b>. 브라우저 직접 호출용 헤더를 자동으로 보내요.</li>
+            </ol>
+          </details>
+          <details class="guide-item">
+            <summary><span class="badge ollama">Ollama (로컬)</span> 인터넷·키 없이 무료 오프라인</summary>
+            <ol>
+              <li><a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">ollama.com/download</a> 에서 무료 설치</li>
+              <li>터미널에 <code>ollama pull qwen2.5-coder:7b</code> 실행 (코딩용 추천 모델)</li>
+              <li><code>OLLAMA_ORIGINS=https://jaeyunhandsome.github.io</code> 를 환경 변수로 설정하고 <code>ollama serve</code> 실행</li>
+              <li>여기서 <b>연결 테스트</b> → 로컬 모델 목록이 불러와지고 자동 연결돼요. 키 칸은 비워 두면 기본 <code>http://127.0.0.1:11434</code> 를 써요.</li>
             </ol>
           </details>
         </div>
