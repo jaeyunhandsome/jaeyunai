@@ -127,14 +127,14 @@
   }
 
   var plans = {
-    desktop: [['d1920', 1920, 1080, 0.75, MOCK_OK]],
-    modal: [['d1920', 1920, 1080, 0.75, MOCK_OK]],
-    mobile: [['m320', 320, 568, 1, MOCK_OK], ['m360', 360, 740, 1, MOCK_OK], ['m390', 390, 844, 1, MOCK_OK]],
-    mobilemodal: [['m390', 390, 844, 1.35, MOCK_OK]],
+    desktop: [['d1920', 1920, 1080, 1, MOCK_OK]],
+    modal: [['d1920', 1920, 1080, 1, MOCK_OK]],
+    mobile: [['m320', 320, 568, 1.4, MOCK_OK], ['m360', 360, 740, 1.4, MOCK_OK], ['m390', 390, 844, 1.4, MOCK_OK]],
+    mobilemodal: [['m390', 390, 844, 1.4, MOCK_OK]],
     zero: [['d1920', 1920, 1080, 0.55, MOCK_ZERO], ['m390', 390, 844, 1.2, MOCK_ZERO]],
     error: [['d1920', 1920, 1080, 0.55, MOCK_ERR], ['m390', 390, 844, 1.2, MOCK_ERR]],
     nokeys: [['d1920', 1920, 1080, 0.6, MOCK_OK], ['m360', 360, 740, 1, MOCK_OK]],
-    settings: [['d1920', 1920, 1080, 0.75, MOCK_OK]]
+    settings: [['d1920', 1920, 1080, 1, MOCK_OK]]
   };
   (plans[view] || plans.desktop).forEach(function (p) { addFrame(p[0], p[1], p[2], p[3], p[4]); });
   window.__QA_VIEW__ = view;
@@ -153,7 +153,12 @@
       setTimeout(poll, 50);
     })();
   }
-  whenReady(function () { window.__QA_READY__ = true; document.getElementById('stat').textContent = ' ready (' + view + ')'; });
+  whenReady(function () {
+    window.__QA_READY__ = true;
+    document.getElementById('stat').textContent = ' ready (' + view + ')';
+    if (qs.get('open') === '1' && frames.length) { setTimeout(function () { window.qaOpenModal(frames[0].name); }, 200); }
+    if (qs.get('settings') === '1' && frames.length) { setTimeout(function () { window.qaSettings(frames[0].name); }, 200); }
+  });
 
   window.qaWait = function () { return new Promise(function (res) { whenReady(function () { res('ready'); }); }); };
 
