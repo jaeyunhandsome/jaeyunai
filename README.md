@@ -45,7 +45,8 @@ ChatGPT(OpenAI) · Gemini(Google) · Claude(Anthropic) · OpenRouter 모델(키 
 
 ### API 설정 (`⚙ API 설정`)
 - 제공사 입력란 헤더 바로 옆에 **`키 발급 ↗`** 플랫 링크 버튼(새 창) — OpenRouter · Google Gemini(AI Studio) · OpenAI Platform · Anthropic Console. 가이드를 펼치지 않아도 바로 발급 페이지로 갈 수 있어요.
-- 제공사 헤더·모델 선택창 왼쪽·비교 칩·비교 카드 헤더에 **플랫 단색 인라인 SVG 아이콘**(그라데이션·글로우·그림자 없음, `providerIconSvg()`).
+- 제공사 헤더에는 제공사 아이콘(`providerIconSvg()`). **채팅 상단 모델 드롭다운·열린 목록의 모든 행·비교 칩·비교 선택 목록·비교 카드 헤더·메시지 헤더에는 모델 패밀리별 플랫 단색 인라인 SVG 아이콘**(`modelBrand()` · `modelBrandIconSvg()` — OpenAI · Gemini · Claude · DeepSeek · Llama · Solar · Qwen · Mistral · Grok · OpenRouter 폴백, 그라데이션·글로우·그림자 없음). 모델 ID를 먼저 보고 브랜드를 판별해서 OpenRouter 경유 모델(`deepseek/deepseek-v4.1-flash`, `google/gemini-4-neon`, `meta-llama/llama-4-maverick` …)도 실제 브랜드 아이콘으로 보여 줘요.
+- 채팅 상단 모델 선택은 **커스텀 드롭다운**(네이티브 `<select>`는 `<option>` 안에 SVG를 못 넣어 대체): 제공사(OpenRouter / Gemini / OpenAI / Claude)별 그룹, 행마다 `[브랜드 아이콘] 모델 ID` + 선택 ✓ + OpenRouter 경유 `OR` 태그 + 무료/기본 태그, 클릭·바깥 클릭·`Escape`·`ArrowUp`/`ArrowDown`/`Home`/`End`/`Enter` 키보드 지원(`chatModelMenuData()` · `modelMenuNav()`).
 - 키 입력란은 마스킹(`password`) + 👁 보기/숨기기, 제공사별 **저장 · 연결 테스트 · 모델 목록 불러오기 · 삭제**.
 - **시스템 프롬프트**와 **Temperature**(0~2) 설정.
 - **JSON 백업/복원** — 대화·휴지통·설정만 내보내며 **API 키는 절대 포함되지 않아요**(가져오기 때도 키 필드는 무시).
@@ -60,7 +61,7 @@ ChatGPT(OpenAI) · Gemini(Google) · Claude(Anthropic) · OpenRouter 모델(키 
 - PC(≥900px): 접고 펼칠 수 있는 왼쪽 사이드바(상태는 `jai_sidebar_v1`에 저장). 모바일(<900px): ☰ 드로어.
 - 비교 카드 그리드: 모바일 1열 → PC 2열 → 1400px 이상 3~4열. 320 / 360 / 390 / 1920px 모두 가로 넘침 0.
 - 사이드바 하단(⚙ API 설정 바로 위)에 **☁ 동기화 상태 행** — 로그인 전엔 '로그인 필요', 로그인 후엔 이메일·실시간 동기화 상태·점 표시. 누르면 설정의 ☁ 동기화 섹션으로 바로 이동.
-- `manifest.webmanifest` + `sw.js`(캐시 `jaeyunai-v3`, network-first 정적 앱 셸 캐시, **AI API·Firebase Auth/Firestore·외부 출처·POST 요청은 절대 캐시하지 않음**) + 아이콘(`icon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`).
+- `manifest.webmanifest` + `sw.js`(캐시 `jaeyunai-v4`, network-first 정적 앱 셸 캐시, **AI API·Firebase Auth/Firestore·외부 출처·POST 요청은 절대 캐시하지 않음**) + 아이콘(`icon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`).
 
 ---
 

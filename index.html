@@ -74,8 +74,12 @@
       </div>
       <div class="top-actions">
         <div id="chatModelWrap" class="model-select-wrap">
-          <span id="chatModelIcon" class="model-ic" aria-hidden="true"></span>
-          <select id="chatModelSelect" class="model-select" aria-label="모델 선택"></select>
+          <button id="chatModelBtn" class="model-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="chatModelMenu" aria-label="모델 선택">
+            <span id="chatModelIcon" class="model-ic" aria-hidden="true"></span>
+            <span id="chatModelName" class="model-name">모델 선택</span>
+            <span class="model-caret" aria-hidden="true">▾</span>
+          </button>
+          <div id="chatModelMenu" class="model-menu" role="listbox" aria-label="모델 선택" hidden></div>
         </div>
         <button id="topNewBtn" class="btn ghost sm" type="button" aria-label="새 대화">＋ 새 대화</button>
       </div>

@@ -1110,29 +1110,185 @@
     openrouter: '#2dd4bf'
   };
 
+  /* 모델 패밀리(브랜드)별 플랫 단색 색. 모델 ID 로 먼저 판별한다(OpenRouter 경유 포함). */
+  var MODEL_BRAND_COLORS = {
+    openai: '#10b981',
+    gemini: '#60a5fa',
+    anthropic: '#f59e0b',
+    deepseek: '#3b82f6',
+    meta: '#38bdf8',
+    upstage: '#fbbf24',
+    qwen: '#a78bfa',
+    mistral: '#fb923c',
+    xai: '#e5e7eb',
+    openrouter: '#2dd4bf'
+  };
+
+  /* 모델 ID 우선으로 브랜드 판별: 'deepseek/deepseek-v4.1-flash' → deepseek,
+   * 'google/gemini-4-neon' → gemini, 'openrouter/free' → openrouter(폴백). */
+  function modelBrand(provider, modelId) {
+    var p = String(provider == null ? '' : provider).toLowerCase().trim();
+    var raw = String(modelId == null ? '' : modelId).toLowerCase().trim();
+    var cut = raw.indexOf('/');
+    var org = cut >= 0 ? raw.slice(0, cut) : '';
+    var name = cut >= 0 ? raw.slice(cut + 1) : raw;
+    /* 1) 모델 ID 앞의 제공사 접두 (openrouter: 'openai/gpt-…') */
+    if (org) {
+      if (org === 'openai') return 'openai';
+      if (org === 'google' || org === 'google-ai' || org === 'googleai') return 'gemini';
+      if (org === 'anthropic') return 'anthropic';
+      if (org === 'deepseek' || org === 'deepseek-ai') return 'deepseek';
+      if (org === 'meta-llama' || org === 'meta' || org === 'llama') return 'meta';
+      if (org === 'upstage') return 'upstage';
+      if (org === 'qwen' || org === 'alibaba') return 'qwen';
+      if (org === 'mistralai' || org === 'mistral') return 'mistral';
+      if (org === 'x-ai' || org === 'xai') return 'xai';
+      if (org === 'openrouter') return 'openrouter';
+    }
+    /* 2) 모델 이름 키워드 */
+    if (/gpt/.test(name) || /^o[134](?:$|[-._0-9])/.test(name)) return 'openai';
+    if (/gemini|gemma/.test(name)) return 'gemini';
+    if (/claude/.test(name)) return 'anthropic';
+    if (/deepseek/.test(name)) return 'deepseek';
+    if (/llama/.test(name)) return 'meta';
+    if (/solar/.test(name)) return 'upstage';
+    if (/qwen|qwq/.test(name)) return 'qwen';
+    if (/mistral|mixtral|pixtral|ministral|magistral|codestral/.test(name)) return 'mistral';
+    if (/grok/.test(name)) return 'xai';
+    /* 3) 모델 ID 로 못 가리면 제공사로 폴백 — 미지의 OpenRouter 모델은 openrouter */
+    if (p === 'openrouter') return 'openrouter';
+    if (p === 'openai') return 'openai';
+    if (p === 'gemini') return 'gemini';
+    if (p === 'anthropic') return 'anthropic';
+    return '';
+  }
+
+  /* 브랜드별 플랫 단색 마크 본문 (24×24 viewBox, 그라데이션·필터·불투명도 없음). */
+  function brandMarkBody(brand) {
+    var c = MODEL_BRAND_COLORS[brand];
+    if (!c) return '';
+    if (brand === 'openai') {
+      /* 기하 헥사곤 매듭 — 단색 #10b981 */
+      return '<path d="M12 2.5 20.2 7.25v9.5L12 21.5 3.8 16.75v-9.5Z" fill="none" stroke="#10b981" stroke-width="1.8" stroke-linejoin="round"/>' +
+        '<path d="M12 2.5v7M20.2 7.25 14 10.75M20.2 16.75 14 13.25M12 21.5v-7M3.8 16.75 10 13.25M3.8 7.25 10 10.75" fill="none" stroke="#10b981" stroke-width="1.8" stroke-linecap="round"/>';
+    }
+    if (brand === 'gemini') {
+      /* 4각 별 스파크 — 단색 #60a5fa */
+      return '<path d="M12 1.8c.7 5.5 4.7 9.5 10.2 10.2-5.5.7-9.5 4.7-10.2 10.2-.7-5.5-4.7-9.5-10.2-10.2C7.3 11.3 11.3 7.3 12 1.8Z" fill="#60a5fa"/>';
+    }
+    if (brand === 'anthropic') {
+      /* 플랫 선버스트 — 단색 #f59e0b */
+      return '<circle cx="12" cy="12" r="3.3" fill="#f59e0b"/>' +
+        '<path d="M12 2.2v3.6M12 18.2v3.6M2.2 12h3.6M18.2 12h3.6M5.1 5.1l2.5 2.5M16.4 16.4l2.5 2.5M18.9 5.1l-2.5 2.5M7.6 16.4l-2.5 2.5" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>';
+    }
+    if (brand === 'openrouter') {
+      /* 플랫 라우팅 분기 화살표 — 단색 #2dd4bf */
+      return '<path d="M3.4 12h4.2c1.4 0 2.5.8 3.2 2l1.5 2.4c.8 1.3 1.9 2 3.4 2h2.2M3.4 12h4.2c1.4 0 2.5-.8 3.2-2l1.5-2.4c.8-1.3 1.9-2 3.4-2h2.2" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<path d="M18.4 3.2 21.6 6l-3.2 2.8M18.4 14.8 21.6 18l-3.2 2.8" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+    }
+    if (brand === 'deepseek') {
+      /* 플랫 고래 실루엣(눈 구멍 + 물줄기) — 단색 #3b82f6 */
+      return '<path fill-rule="evenodd" d="M2.8 18.3C2.8 13.4 6.7 9.6 11.6 9.6c2.8 0 5.3 1.2 6.9 3.2L21 7.8c.4-.5 1.2-.2 1.2.4v8.2c0 .6-.8.9-1.2.4l-2.4-2.9c-1 3.9-4.2 6.6-8 6.9l-5.5.4c-1.3.1-2.3-.8-2.3-2Z M8.3 14.4a1.1 1.1 0 1 0 2.2 0 1.1 1.1 0 0 0-2.2 0Z" fill="#3b82f6"/>' +
+        '<path d="M7.6 8.2c-.9-1.4-.8-3 .2-4.3M10.4 8c.6-1.5.4-3-.5-4.2" fill="none" stroke="#3b82f6" stroke-width="1.7" stroke-linecap="round"/>';
+    }
+    if (brand === 'meta') {
+      /* 플랫 무한 루프(∞) — 단색 #38bdf8 */
+      return '<path d="M12 12C10.4 9.6 8.8 8.2 6.9 8.2 4.5 8.2 2.8 9.9 2.8 12s1.7 3.8 4.1 3.8c1.9 0 3.5-1.4 5.1-3.8Zm0 0c1.6 2.4 3.2 3.8 5.1 3.8 2.4 0 4.1-1.7 4.1-3.8s-1.7-3.8-4.1-3.8c-1.9 0-3.5 1.4-5.1 3.8Z" fill="none" stroke="#38bdf8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>';
+    }
+    if (brand === 'upstage') {
+      /* 플랫 태양(고리 + 중심 원) — 단색 #fbbf24 */
+      return '<circle cx="12" cy="12" r="4" fill="#fbbf24"/>' +
+        '<circle cx="12" cy="12" r="8.4" fill="none" stroke="#fbbf24" stroke-width="2"/>';
+    }
+    if (brand === 'qwen') {
+      /* 플랫 기하 프리즘 다이아몬드 + Q 꼬리 — 단색 #a78bfa */
+      return '<path d="M12 3.4 20.6 12 12 20.6 3.4 12Z" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linejoin="round"/>' +
+        '<path d="M12 8.4 15.6 12 12 15.6 8.4 12Z" fill="#a78bfa"/>' +
+        '<path d="M14.6 14.6 20.4 20.4" fill="none" stroke="#a78bfa" stroke-width="2.2" stroke-linecap="round"/>';
+    }
+    if (brand === 'mistral') {
+      /* 플랫 계단식 M — 단색 #fb923c */
+      return '<rect x="2.6" y="4.5" width="4.4" height="15.5" fill="#fb923c"/>' +
+        '<rect x="17" y="4.5" width="4.4" height="15.5" fill="#fb923c"/>' +
+        '<rect x="7" y="4.5" width="3" height="3.5" fill="#fb923c"/>' +
+        '<rect x="14" y="4.5" width="3" height="3.5" fill="#fb923c"/>' +
+        '<rect x="10" y="8" width="4" height="3.5" fill="#fb923c"/>' +
+        '<rect x="11" y="11.5" width="2" height="2.5" fill="#fb923c"/>';
+    }
+    if (brand === 'xai') {
+      /* 플랫 슬래시 X — 단색 #e5e7eb */
+      return '<path d="M4.6 4.6 19.4 19.4M19.4 4.6 4.6 19.4" fill="none" stroke="#e5e7eb" stroke-width="2.6" stroke-linecap="round"/>';
+    }
+    return '';
+  }
+
   function providerIconSvg(provider, size) {
     var id = String(provider || '');
     if (PROVIDER_IDS.indexOf(id) === -1) return '';
     var s = Number(size) > 0 ? Number(size) : 16;
     var head = '<svg class="prov-ic prov-ic-' + id + '" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="' + s + '" height="' + s + '" aria-hidden="true" focusable="false">';
-    var body = '';
-    if (id === 'openai') {
-      /* 기하 헥사곤 매듭 — 단색 #10b981 */
-      body = '<path d="M12 2.5 20.2 7.25v9.5L12 21.5 3.8 16.75v-9.5Z" fill="none" stroke="#10b981" stroke-width="1.8" stroke-linejoin="round"/>' +
-        '<path d="M12 2.5v7M20.2 7.25 14 10.75M20.2 16.75 14 13.25M12 21.5v-7M3.8 16.75 10 13.25M3.8 7.25 10 10.75" fill="none" stroke="#10b981" stroke-width="1.8" stroke-linecap="round"/>';
-    } else if (id === 'gemini') {
-      /* 4각 별 스파크 — 단색 #60a5fa */
-      body = '<path d="M12 1.8c.7 5.5 4.7 9.5 10.2 10.2-5.5.7-9.5 4.7-10.2 10.2-.7-5.5-4.7-9.5-10.2-10.2C7.3 11.3 11.3 7.3 12 1.8Z" fill="#60a5fa"/>';
-    } else if (id === 'anthropic') {
-      /* 플랫 선버스트 — 단색 #f59e0b */
-      body = '<circle cx="12" cy="12" r="3.3" fill="#f59e0b"/>' +
-        '<path d="M12 2.2v3.6M12 18.2v3.6M2.2 12h3.6M18.2 12h3.6M5.1 5.1l2.5 2.5M16.4 16.4l2.5 2.5M18.9 5.1l-2.5 2.5M7.6 16.4l-2.5 2.5" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>';
-    } else if (id === 'openrouter') {
-      /* 플랫 라우팅 분기 화살표 — 단색 #2dd4bf */
-      body = '<path d="M3.4 12h4.2c1.4 0 2.5.8 3.2 2l1.5 2.4c.8 1.3 1.9 2 3.4 2h2.2M3.4 12h4.2c1.4 0 2.5-.8 3.2-2l1.5-2.4c.8-1.3 1.9-2 3.4-2h2.2" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
-        '<path d="M18.4 3.2 21.6 6l-3.2 2.8M18.4 14.8 21.6 18l-3.2 2.8" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
-    }
-    return head + body + '</svg>';
+    return head + brandMarkBody(id) + '</svg>';
+  }
+
+  /* 모델 패밀리 아이콘: 모델 ID 로 브랜드를 판별해 그 브랜드의 플랫 SVG 반환. */
+  function modelBrandIconSvg(provider, modelId, size) {
+    var brand = modelBrand(provider, modelId);
+    if (!brand || !MODEL_BRAND_COLORS[brand]) return '';
+    var s = Number(size) > 0 ? Number(size) : 16;
+    var head = '<svg class="prov-ic brand-ic brand-ic-' + brand + '" data-brand="' + brand + '" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="' + s + '" height="' + s + '" aria-hidden="true" focusable="false">';
+    return head + brandMarkBody(brand) + '</svg>';
+  }
+
+  /* --------------------------------------- 커스텀 모델 드롭다운 (순수 로직) */
+  /* 채팅 상단 커스텀 드롭다운의 그룹·행 데이터: 제공사 순서(OR → Gemini → OpenAI → Anthropic),
+   * 각 행에 브랜드 아이콘 종류·OR 경유 여부·선택 여부·무료/태그를 담는다. */
+  function chatModelMenuData(providers, settings, cur) {
+    var out = [];
+    var st = settings || defaultSettings();
+    var list = Array.isArray(providers) ? providers : [];
+    list.forEach(function (p) {
+      if (PROVIDER_IDS.indexOf(p) === -1) return;
+      var opts = modelOptions(p, st).slice(0, 120);
+      var curMatch = !!(cur && cur.provider === p && cur.model);
+      var hasCur = false;
+      opts.forEach(function (o) { if (curMatch && o.id === cur.model) hasCur = true; });
+      if (curMatch && !hasCur) opts.unshift({ id: cur.model, label: cur.model, tag: '__cur' });
+      var seen = {};
+      var rows = [];
+      opts.forEach(function (o) {
+        if (!o || !o.id || seen[o.id]) return;
+        seen[o.id] = true;
+        rows.push({
+          provider: p,
+          id: o.id,
+          label: o.label || o.id,
+          tag: o.tag === '현재' ? '기본' : (o.tag === '__cur' ? '현재' : (o.tag || '')),
+          free: isFreeModel(p, o.id) || o.tag === '무료',
+          brand: modelBrand(p, o.id),
+          routedOr: p === 'openrouter',
+          selected: !!(curMatch && cur.model === o.id)
+        });
+      });
+      out.push({ provider: p, rows: rows });
+    });
+    return out;
+  }
+
+  /* 커스텀 드롭다운 키보드 이동: active(0..count-1, -1=없음), count, key → { index, action }
+   * action: 'move' | 'select' | 'close' | 'none' */
+  function modelMenuNav(active, count, key) {
+    var n = Math.max(0, Math.floor(Number(count) || 0));
+    var cur = Math.floor(Number(active));
+    if (!(cur >= 0 && cur < n)) cur = -1;
+    var k = String(key == null ? '' : key);
+    if (k === 'Escape' || k === 'Tab') return { index: cur, action: 'close' };
+    if (!n) return { index: -1, action: 'none' };
+    if (k === 'ArrowDown') return { index: cur < 0 ? 0 : (cur + 1) % n, action: 'move' };
+    if (k === 'ArrowUp') return { index: cur < 0 ? n - 1 : (cur - 1 + n) % n, action: 'move' };
+    if (k === 'Home') return { index: 0, action: 'move' };
+    if (k === 'End') return { index: n - 1, action: 'move' };
+    if (k === 'Enter' || k === ' ') return { index: cur, action: cur >= 0 ? 'select' : 'none' };
+    return { index: cur, action: 'none' };
   }
 
   function keyLinks() {
@@ -1593,6 +1749,11 @@
     clone: clone,
     PROVIDER_ICON_COLORS: PROVIDER_ICON_COLORS,
     providerIconSvg: providerIconSvg,
+    MODEL_BRAND_COLORS: MODEL_BRAND_COLORS,
+    modelBrand: modelBrand,
+    modelBrandIconSvg: modelBrandIconSvg,
+    chatModelMenuData: chatModelMenuData,
+    modelMenuNav: modelMenuNav,
     keyLinks: keyLinks,
     Sync: {
       STORE: SYNC_STORE,

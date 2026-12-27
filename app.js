@@ -33,6 +33,9 @@
     renamingId: null,
     editingMsgId: null,
     pickerOpen: false,
+    modelMenuOpen: false,
+    modelMenuActive: -1,
+    modelMenuOpts: [],
     trashModalOpen: false,
     toastTimer: null,
     undoFn: null,
@@ -80,7 +83,9 @@
     el.topModeIcon = $('topModeIcon');
     el.topTitle = $('topTitle');
     el.chatModelWrap = $('chatModelWrap');
-    el.chatModelSelect = $('chatModelSelect');
+    el.chatModelBtn = $('chatModelBtn');
+    el.chatModelName = $('chatModelName');
+    el.chatModelMenu = $('chatModelMenu');
     el.topNewBtn = $('topNewBtn');
     el.chatView = $('chatView');
     el.compareView = $('compareView');
@@ -386,6 +391,7 @@
   function openSession(id) {
     var s = findSession(id);
     if (!s) return;
+    if (state.modelMenuOpen) closeChatModelMenu(false);
     state.renamingId = null;
     state.editingMsgId = null;
     state.pickerOpen = false;
@@ -447,36 +453,124 @@
     return null;
   }
 
+  /* 채팅 상단 커스텀 모델 드롭다운 — 네이티브 <select>는 <option> 안에 SVG를 못 넣어서
+   * 직접 만든다: [브랜드 아이콘] 모델 이름 (+ OR 태그 · 무료/기본 태그 · ✓), 제공사별 그룹. */
+  function chatModelMenuGroups() {
+    return JAI.chatModelMenuData(configuredProviders(), state.settings, currentChatModel());
+  }
+
   function renderChatModelSelect() {
-    var sel = el.chatModelSelect;
     var cfg = configuredProviders();
     var cur = currentChatModel();
     if (el.chatModelIcon) {
-      el.chatModelIcon.innerHTML = (cur && cur.provider && JAI.PROVIDERS[cur.provider]) ? JAI.providerIconSvg(cur.provider, 16) : '';
+      el.chatModelIcon.innerHTML = (cur && cur.provider && JAI.PROVIDERS[cur.provider]) ? JAI.modelBrandIconSvg(cur.provider, cur.model, 16) : '';
     }
+    if (el.chatModelName) {
+      el.chatModelName.textContent = !cfg.length ? '키 설정 필요' : (cur && cur.model ? cur.model : (cur && cur.provider ? state.settings.models[cur.provider] : '모델 선택'));
+    }
+    if (!cfg.length && state.modelMenuOpen) state.modelMenuOpen = false;
+    if (el.chatModelBtn) el.chatModelBtn.setAttribute('aria-expanded', state.modelMenuOpen ? 'true' : 'false');
+    if (el.chatModelMenu) {
+      if (state.modelMenuOpen) {
+        renderChatModelMenu(chatModelMenuGroups());
+      } else {
+        el.chatModelMenu.hidden = true;
+        el.chatModelMenu.innerHTML = '';
+        el.chatModelMenu.removeAttribute('aria-activedescendant');
+        state.modelMenuOpts = [];
+      }
+    }
+  }
+
+  function renderChatModelMenu(groups) {
+    var options = [];
     var html = '';
-    if (!cfg.length) {
-      html = '<option value="">키 설정 필요</option>';
-    } else {
-      cfg.forEach(function (p) {
-        var opts = JAI.modelOptions(p, state.settings);
-        var all = opts.slice();
-        var hasCur = false;
-        all.forEach(function (o) { if (cur && cur.provider === p && o.id === cur.model) hasCur = true; });
-        if (cur && cur.provider === p && !hasCur) all.unshift({ id: cur.model, label: cur.model, tag: '현재' });
-        html += '<optgroup label="' + esc(BADGE_TEXT[p]) + '">';
-        var seen = {};
-        all.slice(0, 120).forEach(function (o) {
-          if (seen[o.id]) return;
-          seen[o.id] = true;
-          var v = p + '|' + o.id;
-          html += '<option value="' + esc(v) + '"' + (cur && cur.provider === p && cur.model === o.id ? ' selected' : '') + '>' + esc(o.id + (o.tag ? ' · ' + o.tag : '')) + '</option>';
-        });
-        html += '</optgroup>';
+    groups.forEach(function (g) {
+      html += '<div class="mdl-group" role="group" aria-label="' + esc(BADGE_TEXT[g.provider] || g.provider) + '">';
+      html += '<div class="mdl-head"><span class="mdl-head-ic" aria-hidden="true">' + JAI.providerIconSvg(g.provider, 13) + '</span>' + badgeHtml(g.provider) +
+        '<span class="mdl-head-sub">' + g.rows.length + '개</span></div>';
+      g.rows.forEach(function (r) {
+        var idx = options.length;
+        options.push(r);
+        html += '<button type="button" class="mdl-opt' + (r.selected ? ' on' : '') + '" role="option" id="chatModelOpt_' + idx + '" data-idx="' + idx + '" data-provider="' + esc(r.provider) + '" data-model="' + esc(r.id) + '" aria-selected="' + (r.selected ? 'true' : 'false') + '" tabindex="-1" title="' + esc(r.id) + '">' +
+          '<span class="mdl-ic" aria-hidden="true">' + JAI.modelBrandIconSvg(r.provider, r.id, 16) + '</span>' +
+          '<span class="mdl-name">' + esc(r.id) + '</span>' +
+          (r.routedOr ? '<span class="mdl-or" title="OpenRouter 경유 · OpenRouter 키로 결제">OR</span>' : '') +
+          (r.free ? '<span class="mdl-tag free">무료</span>' : (r.tag ? '<span class="mdl-tag">' + esc(r.tag) + '</span>' : '')) +
+          '<span class="mdl-check" aria-hidden="true">' + (r.selected ? '✓' : '') + '</span>' +
+          '</button>';
       });
+      html += '</div>';
+    });
+    el.chatModelMenu.innerHTML = html;
+    state.modelMenuOpts = options;
+    el.chatModelMenu.hidden = false;
+    var act = state.modelMenuActive;
+    if (!(act >= 0 && act < options.length)) {
+      act = -1;
+      for (var i = 0; i < options.length; i++) if (options[i].selected) { act = i; break; }
+      if (act < 0 && options.length) act = 0;
+      state.modelMenuActive = act;
     }
-    sel.innerHTML = html;
-    sel.disabled = !cfg.length;
+    syncModelMenuActive(act, false, false);
+  }
+
+  function syncModelMenuActive(idx, scroll, focus) {
+    if (!el.chatModelMenu) return;
+    var nodes = el.chatModelMenu.querySelectorAll('.mdl-opt');
+    for (var i = 0; i < nodes.length; i++) nodes[i].classList.toggle('active', i === idx);
+    var node = (idx >= 0 && nodes[idx]) ? nodes[idx] : null;
+    if (node) {
+      el.chatModelMenu.setAttribute('aria-activedescendant', node.id);
+      if (scroll && node.scrollIntoView) node.scrollIntoView({ block: 'nearest' });
+      if (focus && node.focus) node.focus();
+    } else {
+      el.chatModelMenu.removeAttribute('aria-activedescendant');
+    }
+  }
+
+  function openChatModelMenu() {
+    if (!configuredProviders().length) { openSettings(); return; }
+    state.modelMenuOpen = true;
+    state.modelMenuActive = -1;
+    renderChatModelSelect();
+    if (state.modelMenuActive < 0 && state.modelMenuOpts.length) state.modelMenuActive = 0;
+    syncModelMenuActive(state.modelMenuActive, true, true);
+  }
+
+  function closeChatModelMenu(restoreFocus) {
+    if (!state.modelMenuOpen) return;
+    state.modelMenuOpen = false;
+    state.modelMenuActive = -1;
+    state.modelMenuOpts = [];
+    if (el.chatModelMenu) {
+      el.chatModelMenu.hidden = true;
+      el.chatModelMenu.innerHTML = '';
+      el.chatModelMenu.removeAttribute('aria-activedescendant');
+    }
+    if (el.chatModelBtn) {
+      el.chatModelBtn.setAttribute('aria-expanded', 'false');
+      if (restoreFocus) el.chatModelBtn.focus();
+    }
+  }
+
+  function chooseChatModel(idx) {
+    var opt = state.modelMenuOpts[idx];
+    if (!opt) return;
+    var provider = opt.provider;
+    var model = opt.id;
+    if (!state.keys[provider]) { closeChatModelMenu(false); openSettings(); return; }
+    state.chatModel = { provider: provider, model: model };
+    var s = activeChatSession();
+    if (s) {
+      s.model = { provider: provider, model: model };
+      s.updatedAt = Date.now();
+      saveSessions();
+    }
+    closeChatModelMenu(true);
+    renderSidebar();
+    renderChatModelSelect();
+    showToast(BADGE_TEXT[provider] + ' · ' + model + ' 로 바꿨어요');
   }
 
   function isSelected(provider, model) {
@@ -616,7 +710,7 @@
         '</div>';
     }
     return '<article class="msg assistant ' + (streaming ? 'streaming ' : '') + 'status-' + esc(status) + '" data-mid="' + esc(m.id) + '">' +
-      '<div class="msg-head">' + badgeHtml(m.provider) + '<span class="msg-model">' + esc(m.model || '') + '</span>' + meta + '<span class="msg-meta">' + fmtTime(m.createdAt) + '</span></div>' +
+      '<div class="msg-head"><span class="msg-ic" aria-hidden="true">' + JAI.modelBrandIconSvg(m.provider, m.model, 14) + '</span>' + badgeHtml(m.provider) + '<span class="msg-model">' + esc(m.model || '') + '</span>' + meta + '<span class="msg-meta">' + fmtTime(m.createdAt) + '</span></div>' +
       '<div class="msg-body md" data-body>' + body + '</div>' +
       (status === 'error' && m.error ? '<div class="msg-error">' + esc(m.error) + '</div>' : '') +
       (status === 'stopped' && m.content ? '<div class="msg-stopped">■ 중지됨 — 여기까지 받았어요.</div>' : '') +
@@ -677,7 +771,7 @@
     }
     var html = '';
     state.cmpSelection.forEach(function (m) {
-      html += '<span class="sel-chip"><span class="sel-ic" aria-hidden="true">' + JAI.providerIconSvg(m.provider, 14) + '</span>' + badgeHtml(m.provider) +
+      html += '<span class="sel-chip"><span class="sel-ic" aria-hidden="true">' + JAI.modelBrandIconSvg(m.provider, m.model, 14) + '</span>' + badgeHtml(m.provider) +
         '<span class="sel-model">' + esc(m.model) + '</span>' +
         (JAI.isFreeModel(m.provider, m.model) ? '<span class="chip-tag free">무료</span>' : '') +
         '<button type="button" class="sel-x" data-act="unselect" data-key="' + esc(mkey(m)) + '" aria-label="' + esc(m.model) + ' 제거">✕</button></span>';
@@ -699,7 +793,9 @@
         var free = JAI.isFreeModel(p, o.id) || o.tag === '무료';
         html += '<label class="chip' + (checked ? ' on' : '') + (hasKey ? '' : ' disabled') + '">' +
           '<input type="checkbox" data-pick="1" data-provider="' + p + '" data-model="' + esc(o.id) + '"' + (checked ? ' checked' : '') + (hasKey ? '' : ' disabled') + '>' +
+          '<span class="chip-ic" aria-hidden="true">' + JAI.modelBrandIconSvg(p, o.id, 14) + '</span>' +
           '<span class="chip-name">' + esc(o.id) + '</span>' +
+          (p === 'openrouter' ? '<span class="chip-or" title="OpenRouter 경유 · OpenRouter 키로 결제">OR</span>' : '') +
           (free ? '<span class="chip-tag free">무료</span>' : (o.tag ? '<span class="chip-tag">' + esc(o.tag) + '</span>' : '')) +
           '</label>';
       });
@@ -722,7 +818,7 @@
     var hasText = !!(res.text && res.text.trim());
     var provNote = res.provider === 'openrouter' ? '<div class="cmp-model-prov">OpenRouter 경유</div>' : '';
     return '<article class="cmp-card status-' + esc(res.status) + '" data-key="' + esc(res.resKey) + '" data-rid="' + esc(r.id) + '">' +
-      '<header class="cmp-card-head"><span class="card-ic" aria-hidden="true">' + JAI.providerIconSvg(res.provider, 15) + '</span>' + badgeHtml(res.provider) +
+      '<header class="cmp-card-head"><span class="card-ic" aria-hidden="true">' + JAI.modelBrandIconSvg(res.provider, res.model, 15) + '</span>' + badgeHtml(res.provider) +
         '<div class="cmp-card-model"><div class="cmp-model-name">' + esc(res.model) + '</div>' + provNote + '</div>' +
         '<span class="cmp-elapsed" data-elapsed>' + elapsed + '</span>' +
         (streaming ? '<button type="button" class="icon-btn cmp-stop" data-act="cmp-stop" data-key="' + esc(res.resKey) + '" title="이 모델 멈추기" aria-label="이 모델 멈추기">■</button>' : '') +
@@ -1281,6 +1377,7 @@
   /* ------------------------------------------------------------ 모드 · 렌더 */
   function setMode(mode) {
     if (mode !== 'chat' && mode !== 'compare') return;
+    if (state.modelMenuOpen) closeChatModelMenu(false);
     state.mode = mode;
     state.editingMsgId = null;
     state.pickerOpen = false;
@@ -1387,6 +1484,7 @@
   }
 
   function openSettings() {
+    if (state.modelMenuOpen) closeChatModelMenu(false);
     renderProviderCards();
     fbSyncRender();
     el.setSystemPrompt.value = state.settings.systemPrompt || '';
@@ -2800,26 +2898,41 @@
       }
     });
 
-    /* 채팅 모델 선택 */
-    el.chatModelSelect.addEventListener('change', function () {
-      var v = el.chatModelSelect.value;
-      if (!v) { openSettings(); return; }
-      var idx = v.indexOf('|');
-      if (idx <= 0) return;
-      var provider = v.slice(0, idx);
-      var model = v.slice(idx + 1);
-      if (!state.keys[provider]) { openSettings(); return; }
-      state.chatModel = { provider: provider, model: model };
-      var s = activeChatSession();
-      if (s) {
-        s.model = { provider: provider, model: model };
-        s.updatedAt = Date.now();
-        saveSessions();
-      }
-      renderSidebar();
-      renderChatModelSelect();
-      showToast(BADGE_TEXT[provider] + ' · ' + model + ' 로 바꿨어요');
+    /* 채팅 모델 커스텀 드롭다운 (클릭 토글 · 바깥 클릭 닫기 · 키보드 탐색) */
+    el.chatModelBtn.addEventListener('click', function () {
+      if (state.modelMenuOpen) closeChatModelMenu(false);
+      else openChatModelMenu();
     });
+    el.chatModelBtn.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!state.modelMenuOpen) openChatModelMenu();
+        else syncModelMenuActive(state.modelMenuActive, true, true);
+      }
+    });
+    el.chatModelMenu.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('.mdl-opt') : null;
+      if (!b) return;
+      chooseChatModel(Number(b.getAttribute('data-idx')));
+    });
+    el.chatModelMenu.addEventListener('keydown', function (e) {
+      if (!state.modelMenuOpen) return;
+      var curEl = e.target && e.target.closest ? e.target.closest('.mdl-opt') : null;
+      var curIdx = curEl ? Number(curEl.getAttribute('data-idx')) : state.modelMenuActive;
+      var nav = JAI.modelMenuNav(curIdx, state.modelMenuOpts.length, e.key);
+      if (nav.action === 'move') {
+        e.preventDefault();
+        state.modelMenuActive = nav.index;
+        syncModelMenuActive(nav.index, true, true);
+      } else if (nav.action === 'select') {
+        e.preventDefault();
+        chooseChatModel(nav.index);
+      } else if (nav.action === 'close') {
+        if (e.key === 'Escape') e.preventDefault();
+        closeChatModelMenu(e.key === 'Escape');
+      }
+    });
+    window.addEventListener('resize', function () { if (state.modelMenuOpen) closeChatModelMenu(false); });
 
     /* 입력창 */
     el.promptInput.addEventListener('input', autoGrow);
@@ -3106,6 +3219,7 @@
     document.addEventListener('click', function (e) {
       var t = e.target;
       if (!t || !t.closest) return;
+      if (state.modelMenuOpen && !t.closest('#chatModelWrap')) closeChatModelMenu(false);
       var openSet = t.closest('[data-open-settings]');
       if (openSet) { openSettings(); return; }
       var quick = t.closest('[data-quick-prompt]');
@@ -3135,6 +3249,7 @@
 
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
+      if (state.modelMenuOpen) { closeChatModelMenu(true); return; }
       if (!el.settingsModal.hidden) { closeSettings(); return; }
       if (!el.trashModal.hidden) { closeTrash(); return; }
       if (state.editingMsgId) { state.editingMsgId = null; renderChatMessages(); return; }
