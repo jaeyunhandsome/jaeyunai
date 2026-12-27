@@ -50,18 +50,44 @@
   /* ---------- UI ---------- */
   function inject() {
     if (el('jbBtn')) return;
+    /* 트리거는 떠 있는 버튼이 아니라 레이아웃 안에 고정: PC는 왼쪽 사이드바 하단(⚙ API 설정 바로 위),
+       모바일은 상단바 🔧 아이콘 — 입력창·전송 버튼과 절대 겹치지 않는다. */
     const btn = document.createElement('button');
     btn.id = 'jbBtn';
     btn.type = 'button';
-    btn.textContent = '🔧 코딩 브리지';
+    btn.className = 'sb-bridge';
     btn.title = '내 PC 파일·명령 연결 (무료 로컬 브리지)';
-    btn.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:9999;padding:8px 12px;border-radius:999px;border:1px solid #a78bfa;background:#171d2a;color:#e8edf4;font:600 12px/1 sans-serif;cursor:pointer;box-shadow:0 6px 24px #0006';
-    document.body.appendChild(btn);
+    btn.setAttribute('aria-controls', 'jbPanel');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.innerHTML = '<span class="sb-bridge-label">🔧 코딩 브리지</span><span class="sb-bridge-tag">무료 · 로컬</span>';
+    const foot = document.querySelector('.sb-foot');
+    const settingsBtn = el('settingsBtn');
+    if (foot && settingsBtn && settingsBtn.parentNode === foot) foot.insertBefore(btn, settingsBtn);
+    else if (foot) foot.appendChild(btn);
+    else { document.body.appendChild(btn); btn.classList.add('jb-dock-fallback'); }
+
+    const topBtn = document.createElement('button');
+    topBtn.id = 'jbTopBtn';
+    topBtn.type = 'button';
+    topBtn.className = 'icon-btn jb-top-btn';
+    topBtn.textContent = '🔧';
+    topBtn.title = '코딩 브리지';
+    topBtn.setAttribute('aria-label', '코딩 브리지 열기');
+    topBtn.setAttribute('aria-controls', 'jbPanel');
+    topBtn.setAttribute('aria-expanded', 'false');
+    const topActions = document.querySelector('.top-actions');
+    const topNew = el('topNewBtn');
+    if (topActions) {
+      if (topNew && topNew.parentNode === topActions) topActions.insertBefore(topBtn, topNew);
+      else topActions.appendChild(topBtn);
+    }
 
     const p = document.createElement('div');
     p.id = 'jbPanel';
+    p.className = 'jb-panel';
     p.hidden = true;
-    p.style.cssText = 'position:fixed;right:16px;bottom:58px;z-index:9999;width:min(380px,calc(100vw - 32px));max-height:70vh;overflow:auto;padding:14px;border-radius:12px;border:1px solid #2b3446;background:#10151e;color:#e8edf4;font:13px/1.5 sans-serif;box-shadow:0 12px 40px #0009';
+    p.setAttribute('role', 'dialog');
+    p.setAttribute('aria-label', '🔧 코딩 브리지');
     p.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
         <b>🔧 코딩 브리지 <span style="color:#a78bfa;font-size:11px">무료 · 로컬</span></b>
@@ -96,8 +122,21 @@
         </div>
       </div>`;
     document.body.appendChild(p);
-    btn.onclick = () => { panelOpen = !panelOpen; p.hidden = !panelOpen; if (panelOpen && enabled && !tree.length) connect(); };
-    el('jbClose').onclick = () => { panelOpen = false; p.hidden = true; };
+    const setPanel = (open) => {
+      panelOpen = !!open;
+      p.hidden = !panelOpen;
+      btn.setAttribute('aria-expanded', String(panelOpen));
+      topBtn.setAttribute('aria-expanded', String(panelOpen));
+      if (panelOpen) {
+        /* 모바일에서 사이드바 서랍 안 버튼으로 열었으면 서랍을 닫아 패널을 가리지 않게 */
+        if (document.body.classList.contains('sb-drawer-open')) { const c = el('sbCloseBtn'); if (c) c.click(); }
+        if (enabled && !tree.length) connect();
+      }
+    };
+    btn.onclick = () => setPanel(!panelOpen);
+    topBtn.onclick = () => setPanel(!panelOpen);
+    el('jbClose').onclick = () => setPanel(false);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panelOpen) setPanel(false); });
     el('jbConnect').onclick = connect;
     el('jbToggle').onclick = () => {
       enabled = !enabled; save();

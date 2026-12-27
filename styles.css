@@ -852,3 +852,36 @@ body.mode-compare .attach-row { max-width: 1200px; }
   .msg.streaming .msg-body::after { animation: none; }
   .switch-knob { transition: none; }
 }
+
+/* ───────────────────────── 🔧 코딩 브리지 (사이드바 하단 도킹 · 모바일 상단바 아이콘) ───────────────────────── */
+.sb-bridge {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; min-width: 0; padding: 8px 10px; border-radius: 11px; cursor: pointer;
+  border: 1px solid var(--line); background: transparent; color: var(--muted);
+  font-size: 13px; font-weight: 700; text-align: left;
+}
+.sb-bridge:hover, .sb-bridge[aria-expanded="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: #d8ccff; }
+.sb-bridge-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-bridge-tag { flex: 0 0 auto; font-size: 10.5px; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); border: 1px solid var(--accent-line); color: #d8ccff; }
+.jb-dock-fallback { position: fixed; top: 10px; right: 10px; z-index: 95; width: auto; background: var(--card); }
+.jb-top-btn { display: none; }
+@media (max-width: 899px) {
+  .jb-top-btn { display: inline-flex; width: 32px; height: 32px; padding: 0; font-size: 15px; }
+}
+@media (max-width: 359px) {
+  .jb-top-btn { width: 30px; height: 30px; font-size: 14px; }
+}
+
+/* 브리지 패널: 상단바 아래 가운데 — 입력창(composer) 위에서 끝나도록 높이 제한 */
+.jb-panel {
+  position: fixed; z-index: 98;
+  top: 64px; left: 50%; transform: translateX(-50%);
+  width: min(380px, calc(100vw - 20px));
+  max-height: min(70vh, calc(100vh - 180px));
+  max-height: min(70vh, calc(100dvh - 180px));
+  overflow-y: auto; overflow-x: hidden;
+  padding: 14px; border-radius: 12px;
+  border: 1px solid var(--line2); background: var(--surface); color: var(--text);
+  font: 13px/1.5 var(--font);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .6);
+}
