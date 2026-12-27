@@ -53,6 +53,8 @@
       waitReady(win, function(timedOut){
         var r = { w: W, timedOut: !!timedOut };
         try {
+          /* iframe 이 실제 앱 문서로 바뀐 뒤의 현재 document 를 다시 읽는다 */
+          win = f.contentWindow; doc = f.contentDocument;
           r.home = measure(win, doc);
           r.sidebarMiniBox = (function(){ var el = doc.getElementById('syncMiniBtn'); if (!el) return null; var b = el.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; })();
           r.modelWrap = (function(){ var el = doc.getElementById('chatModelWrap'); if (!el) return null; var b = el.getBoundingClientRect(); return {w: Math.round(b.width), right: Math.round(b.right), hidden: el.hidden, iconSvg: !!el.querySelector('#chatModelIcon svg')}; })();
@@ -88,8 +90,8 @@
         done(r);
       });
     }
-    if (f.contentDocument && f.contentDocument.readyState === 'complete') start();
-    else f.addEventListener('load', start);
+    f.addEventListener('load', start);
+    if (f.contentDocument && f.contentDocument.readyState === 'complete' && f.contentWindow && f.contentWindow.JAI_APP_READY) start();
   }
   var pending = frames.length;
   frames.forEach(function(f){
