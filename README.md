@@ -48,7 +48,7 @@ ollama serve
 
 ### 📄 PDF 첨부 지원 (2026-12-27)
 - **두 모드(💬 채팅 · ⚖ 비교) 모두**에서 `📎` 파일 선택 또는 입력창에 **드래그 앤 드롭**으로 `.pdf`(`application/pdf`)를 이미지·텍스트·코드 파일과 함께 첨부할 수 있어요. 한 번에 최대 6개(이미지는 최대 4장), PDF는 **15MB 이하**.
-- 첨부하면 브라우저에서 **pdf.js 3.11.174**(cdnjs CDN, 필요할 때만 지연 로드 — `ensurePdfJs()` · `PDFJS_JS_URL` · `PDFJS_WORKER_URL`)로 쪽별 글자를 뽑아 `[p.1] …`, `[p.2] …` 라벨로 정리해요(`extractPdfPages()` → `formatPdfPages()`). 30,000자를 넘거나 300쪽을 넘으면 거기서 멈추고 `…(이하 생략)…`을 붙여 컨텍스트가 터지지 않게 해요.
+- 첨부하면 브라우저에서 **pdf.js 3.11.174**(cdnjs CDN, 필요할 때만 지연 로드 — `ensurePdfJs()` · `PDFJS_JS_URL` · `PDFJS_WORKER_URL`)로 쪽별 글자를 뽑아 `[p.1] …`, `[p.2] …` 라벨로 정리해요(`extractPdfPages()` → `formatPdfPages()`). 한글 CID 폰트(`UniKS-UTF16-H` 등) PDF도 글자가 빠지지 않도록 pdf.js에 `cMapUrl`(`jsdelivr` pdfjs-dist `cmaps/`) · `cMapPacked: true` · `standardFontDataUrl`을 함께 넘겨요. 30,000자를 넘거나 300쪽을 넘으면 거기서 멈추고 `…(이하 생략)…`을 붙여 컨텍스트가 터지지 않게 해요.
 - 첨부 칩은 평면 `PDF` 배지 + 파일명 + 용량 + 처리 후 쪽수(`N쪽`, 글자가 없는 스캔 PDF는 `스캔`)를 보여 주고 `✕`로 뺄 수 있어요. 읽는 동안은 `읽는 중…`으로 표시하고 다 읽기 전에는 전송을 막아요.
 - **15MB 초과 · 빈 파일 · 암호가 걸린 PDF · 손상된 PDF**는 토스트로 한국어 안내를 띄우고 첨부하지 않아요(`pdfSizeError()` · `pdfLoadErrorText()`).
 - **Gemini 직접(`provider === 'gemini'`)**: PDF 원본을 `inlineData: { mimeType: 'application/pdf', data: base64 }`로 그대로 보내 그림·표·수식까지 네이티브로 읽어요. Gemini가 원본을 거부(400/413/422)하고 추출 글자가 있으면 `pdfMode: 'text'`로 한 번 자동 재시도하고 토스트로 알려 줘요.

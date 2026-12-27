@@ -1152,6 +1152,9 @@
   /* ---------------------------------------------------------- PDF 첨부 (pdf.js 지연 로드) */
   var PDFJS_JS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
   var PDFJS_WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  /* 한글 CID 폰트(UniKS-UTF16-H 등) PDF 글자 추출용 CMap · 표준 폰트 — cdnjs에는 없어서 jsdelivr pdfjs-dist 사용 */
+  var PDFJS_CMAP_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/';
+  var PDFJS_STD_FONT_URL = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/';
   var PDF_MAX_EXTRACT_PAGES = 300;
   var _lazyScriptPromises = {};
   var _pdfJsPromise = null;
@@ -1252,7 +1255,12 @@
 
   function parsePdfAttachment(file, b64) {
     return ensurePdfJs().then(function (lib) {
-      return lib.getDocument({ data: pdfB64ToUint8(b64) }).promise;
+      return lib.getDocument({
+        data: pdfB64ToUint8(b64),
+        cMapUrl: PDFJS_CMAP_URL,
+        cMapPacked: true,
+        standardFontDataUrl: PDFJS_STD_FONT_URL
+      }).promise;
     }).then(function (doc) {
       return extractPdfPages(doc, JAI.PDF_MAX_TEXT_CHARS, PDF_MAX_EXTRACT_PAGES).then(function (res) {
         var fmt = JAI.formatPdfPages(res.pages, { totalPages: res.totalPages, partial: res.partial });
