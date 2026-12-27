@@ -184,7 +184,13 @@
       customModels: {},
       modelLists: {},
       cmpSelection: [],
-      synthesisJudge: null
+      synthesisJudge: null,
+      maxTokens: null,
+      reasoningEffort: '',
+      blindCompare: false,
+      promptLibrary: [],
+      comparePresets: [],
+      folders: []
     };
   }
 
@@ -221,6 +227,13 @@
             seen[it.id] = true;
             var cleanItem = { id: it.id.slice(0, 200), name: String(it.name || it.id).slice(0, 200), tag: typeof it.tag === 'string' ? it.tag.slice(0, 12) : undefined };
             if (it.free === true) cleanItem.free = true;
+            if (it.pricing && typeof it.pricing === 'object') {
+              var pr = {};
+              if (it.pricing.prompt !== undefined && it.pricing.prompt !== null) pr.prompt = String(it.pricing.prompt).slice(0, 40);
+              if (it.pricing.completion !== undefined && it.pricing.completion !== null) pr.completion = String(it.pricing.completion).slice(0, 40);
+              if (Object.keys(pr).length) cleanItem.pricing = pr;
+            }
+            if (Number(it.contextLength) > 0) cleanItem.contextLength = Math.floor(Number(it.contextLength));
             clean.push(cleanItem);
           }
           out.modelLists[p] = clean;
@@ -246,6 +259,44 @@
         out.synthesisJudge = { provider: sj.provider, model: sj.model.trim().slice(0, 200) };
       }
     }
+    if (Number(raw.maxTokens) > 0) out.maxTokens = clamp(Math.floor(Number(raw.maxTokens)), 64, 200000);
+    if (['low','medium','high'].indexOf(raw.reasoningEffort) !== -1) out.reasoningEffort = raw.reasoningEffort;
+    out.blindCompare = raw.blindCompare === true;
+    if (Array.isArray(raw.promptLibrary)) {
+      var plSeen = {};
+      raw.promptLibrary.forEach(function (it) {
+        if (!it || typeof it.text !== 'string' || !it.text.trim() || out.promptLibrary.length >= 100) return;
+        var pid = typeof it.id === 'string' && it.id ? it.id.slice(0, 80) : uid('prompt');
+        if (plSeen[pid]) return; plSeen[pid] = true;
+        out.promptLibrary.push({ id: pid, title: String(it.title || titleFrom(it.text)).slice(0, 80), text: it.text.slice(0, 8000), createdAt: Number(it.createdAt) || 0 });
+      });
+    }
+    if (Array.isArray(raw.comparePresets)) {
+      var cpSeen = {};
+      raw.comparePresets.forEach(function (it) {
+        if (!it || !Array.isArray(it.models) || out.comparePresets.length >= 30) return;
+        var models = [];
+        var mSeen = {};
+        it.models.forEach(function (m) {
+          if (!m || PROVIDER_IDS.indexOf(m.provider) === -1 || typeof m.model !== 'string' || !m.model || models.length >= MAX_COMPARE) return;
+          var mk = m.provider + '|' + m.model;
+          if (mSeen[mk]) return; mSeen[mk] = true;
+          models.push({ provider: m.provider, model: m.model.slice(0, 200) });
+        });
+        if (models.length < MIN_COMPARE) return;
+        var cid = typeof it.id === 'string' && it.id ? it.id.slice(0, 80) : uid('preset');
+        if (cpSeen[cid]) return; cpSeen[cid] = true;
+        out.comparePresets.push({ id: cid, label: String(it.label || '내 프리셋').slice(0, 60), models: models, createdAt: Number(it.createdAt) || 0 });
+      });
+    }
+    if (Array.isArray(raw.folders)) {
+      var fSeen = {};
+      raw.folders.forEach(function (f) {
+        var name = String(f || '').trim().slice(0, 40);
+        if (!name || fSeen[name] || out.folders.length >= 50) return;
+        fSeen[name] = true; out.folders.push(name);
+      });
+    }
     return out;
   }
 
@@ -255,11 +306,13 @@
     if (!p) return [];
     var list = [];
     var seen = {};
-    function add(id, label, tag, free) {
+    function add(id, label, tag, free, meta) {
       if (!id || seen[id]) return;
       seen[id] = true;
       var item = { id: id, label: label || id, tag: tag || '' };
       if (free) item.free = true;
+      if (meta && meta.pricing) item.pricing = meta.pricing;
+      if (meta && Number(meta.contextLength) > 0) item.contextLength = Number(meta.contextLength);
       list.push(item);
     }
     var st = settings || defaultSettings();
@@ -268,7 +321,7 @@
     p.presets.forEach(function (pr) { add(pr.id, pr.label, pr.tag || '', pr.tag === '무료'); });
     var fetched = st.modelLists && st.modelLists[provider];
     if (fetched && fetched.length) {
-      fetched.forEach(function (m) { add(m.id, m.name || m.id, m.tag || '', m.free === true || m.tag === '무료'); });
+      fetched.forEach(function (m) { add(m.id, m.name || m.id, m.tag || '', m.free === true || m.tag === '무료', m); });
     }
     return list;
   }
@@ -598,6 +651,9 @@
     var conv = normalizeMessages(provider, model, opts.messages, opts);
     var withTemp = allowsTemperature(provider, model);
     var temp = clampTemp(opts.temperature);
+    var maxTokens = Number(opts.maxTokens) > 0 ? clamp(Math.floor(Number(opts.maxTokens)), 64, 200000) : null;
+    var effort = ['low','medium','high'].indexOf(opts.reasoningEffort) !== -1 ? opts.reasoningEffort : '';
+    var effortBudget = effort === 'low' ? 1024 : (effort === 'medium' ? 4096 : 8192);
 
     if (provider === 'ollama') {
       var base = String(key || 'http://127.0.0.1:11434').trim().replace(/\/+$/, '');
@@ -608,6 +664,8 @@
       conv.forEach(function (m) { omsgs.push({ role: m.role, content: openaiContent(m) }); });
       var obody = { model: model, messages: omsgs, stream: stream };
       if (withTemp) obody.temperature = temp;
+      if (stream) obody.stream_options = { include_usage: true };
+      if (maxTokens) obody.options = { num_predict: maxTokens };
       return { url: base + '/v1/chat/completions', method: 'POST', headers: oh, body: obody };
     }
 
@@ -623,6 +681,10 @@
       conv.forEach(function (m) { msgs.push({ role: m.role, content: openaiContent(m) }); });
       var body = { model: model, messages: msgs, stream: stream };
       if (withTemp) body.temperature = temp;
+      if (stream) body.stream_options = { include_usage: true };
+      if (isOR) body.usage = { include: true };
+      if (maxTokens) body.max_completion_tokens = maxTokens;
+      if (effort) { if (isOR) body.reasoning = { effort: effort }; else body.reasoning_effort = effort; }
       return {
         url: isOR ? 'https://openrouter.ai/api/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions',
         method: 'POST',
@@ -637,7 +699,11 @@
       });
       var gbody = { contents: contents };
       if (system) gbody.systemInstruction = { parts: [{ text: system }] };
-      if (withTemp) gbody.generationConfig = { temperature: temp };
+      var gcfg = {};
+      if (withTemp) gcfg.temperature = temp;
+      if (maxTokens) gcfg.maxOutputTokens = maxTokens;
+      if (effort) gcfg.thinkingConfig = { thinkingBudget: effortBudget };
+      if (Object.keys(gcfg).length) gbody.generationConfig = gcfg;
       var gurl = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) +
         (stream ? ':streamGenerateContent?alt=sse' : ':generateContent');
       return {
@@ -650,12 +716,15 @@
 
     if (provider === 'anthropic') {
       var amsgs = conv.map(function (m) { return { role: m.role, content: anthropicContent(m) }; });
+      var aMax = maxTokens || ANTHROPIC_MAX_TOKENS;
+      if (effort && aMax <= effortBudget) aMax = effortBudget + 4096;
       var abody = {
         model: model,
-        max_tokens: opts.maxTokens || ANTHROPIC_MAX_TOKENS,
+        max_tokens: aMax,
         messages: amsgs,
         stream: stream
       };
+      if (effort) abody.thinking = { type: 'enabled', budget_tokens: effortBudget };
       if (system) abody.system = system;
       return {
         url: 'https://api.anthropic.com/v1/messages',
@@ -737,12 +806,19 @@
   function parseModelList(provider, json) {
     var out = [];
     var seen = {};
-    function add(id, name, tag, free) {
+    function add(id, name, tag, free, meta) {
       if (!id || seen[id]) return;
       seen[id] = true;
       var item = { id: String(id), name: String(name || id) };
       if (tag) item.tag = tag;
       if (free) item.free = true;
+      if (meta && meta.pricing && typeof meta.pricing === 'object') {
+        var pr = {};
+        if (meta.pricing.prompt !== undefined && meta.pricing.prompt !== null) pr.prompt = String(meta.pricing.prompt);
+        if (meta.pricing.completion !== undefined && meta.pricing.completion !== null) pr.completion = String(meta.pricing.completion);
+        if (Object.keys(pr).length) item.pricing = pr;
+      }
+      if (meta && Number(meta.contextLength) > 0) item.contextLength = Math.floor(Number(meta.contextLength));
       out.push(item);
     }
     if (!json || typeof json !== 'object') return out;
@@ -752,7 +828,7 @@
         var arch = m.architecture || {};
         if (arch.output_modalities && arch.output_modalities.indexOf('text') === -1) return;
         var free = isFreeModel('openrouter', m.id, m);
-        add(m.id, m.name || m.id, free ? '무료' : '', free);
+        add(m.id, m.name || m.id, free ? '무료' : '', free, { pricing: m.pricing, contextLength: m.context_length || (m.top_provider && m.top_provider.context_length) });
       });
     } else if (provider === 'openai') {
       (json.data || []).forEach(function (m) {
@@ -768,12 +844,12 @@
       (json.models || []).forEach(function (m) {
         if (!geminiChatish(m)) return;
         var id = String(m.name).replace(/^models\//, '');
-        add(id, m.displayName || id, '');
+        add(id, m.displayName || id, '', false, { contextLength: m.inputTokenLimit });
       });
     } else if (provider === 'anthropic') {
       (json.data || []).forEach(function (m) {
         if (!m || !m.id) return;
-        add(m.id, m.display_name || m.id, '');
+        add(m.id, m.display_name || m.id, '', false, { contextLength: m.max_input_tokens });
       });
     }
     return out;
@@ -818,6 +894,20 @@
   function retryWithoutTemperature(status, bodyText) {
     return Number(status) === 400 && /temperature|top_p|top_k|sampling/i.test(String(bodyText || ''));
   }
+  function retryWithoutGenParams(status, bodyText) {
+    return Number(status) === 400 && /max_completion_tokens|max_tokens|maxOutputTokens|num_predict|reasoning|thinking|stream_options|usage/i.test(String(bodyText || ''));
+  }
+  function stripGenParams(body) {
+    if (!body || typeof body !== 'object') return body;
+    delete body.max_completion_tokens; delete body.max_tokens; delete body.reasoning; delete body.reasoning_effort;
+    delete body.stream_options; delete body.usage; delete body.thinking;
+    if (body.options) { delete body.options.num_predict; if (!Object.keys(body.options).length) delete body.options; }
+    if (body.generationConfig) {
+      delete body.generationConfig.maxOutputTokens; delete body.generationConfig.thinkingConfig;
+      if (!Object.keys(body.generationConfig).length) delete body.generationConfig;
+    }
+    return body;
+  }
 
   /* ------------------------------------------------------------ SSE 디코더 */
   function createSSEDecoder(provider) {
@@ -844,11 +934,13 @@
         var events = [];
         if (obj.model) state.model = obj.model;
         if (obj.usage) {
-          var ue = usageEvent({
-            prompt_tokens: obj.usage.prompt_tokens,
-            completion_tokens: obj.usage.completion_tokens,
-            total_tokens: obj.usage.total_tokens
-          });
+          var uo = { prompt_tokens: obj.usage.prompt_tokens, completion_tokens: obj.usage.completion_tokens, total_tokens: obj.usage.total_tokens };
+          if (Number(obj.usage.cost) >= 0 && obj.usage.cost !== null && obj.usage.cost !== undefined) uo.cost = Number(obj.usage.cost);
+          var cd = obj.usage.completion_tokens_details || {};
+          if (Number(cd.reasoning_tokens) > 0) uo.reasoning_tokens = Number(cd.reasoning_tokens);
+          var pd = obj.usage.prompt_tokens_details || {};
+          if (Number(pd.cached_tokens) > 0) uo.cached_tokens = Number(pd.cached_tokens);
+          var ue = usageEvent(uo);
           if (ue) events.push(ue);
         }
         var choice = obj.choices && obj.choices[0];
@@ -891,11 +983,10 @@
         }
         if (g.usageMetadata) {
           var um = g.usageMetadata;
-          var ue2 = usageEvent({
-            prompt_tokens: um.promptTokenCount,
-            completion_tokens: um.candidatesTokenCount,
-            total_tokens: um.totalTokenCount
-          });
+          var ug = { prompt_tokens: um.promptTokenCount, completion_tokens: um.candidatesTokenCount, total_tokens: um.totalTokenCount };
+          if (Number(um.thoughtsTokenCount) > 0) ug.reasoning_tokens = Number(um.thoughtsTokenCount);
+          if (Number(um.cachedContentTokenCount) > 0) ug.cached_tokens = Number(um.cachedContentTokenCount);
+          var ue2 = usageEvent(ug);
           if (ue2) evs.push(ue2);
         }
         return evs;
@@ -910,11 +1001,14 @@
           if (a.message) {
             state.model = a.message.model || state.model;
             if (a.message.usage) {
-              var ue3 = usageEvent({
+              var ua = {
                 prompt_tokens: a.message.usage.input_tokens,
                 completion_tokens: a.message.usage.output_tokens,
                 total_tokens: (a.message.usage.input_tokens || 0) + (a.message.usage.output_tokens || 0)
-              });
+              };
+              var aCache = (Number(a.message.usage.cache_creation_input_tokens) || 0) + (Number(a.message.usage.cache_read_input_tokens) || 0);
+              if (aCache > 0) ua.cached_tokens = aCache;
+              var ue3 = usageEvent(ua);
               if (ue3) out.push(ue3);
             }
           }
@@ -929,11 +1023,13 @@
           if (a.delta && a.delta.stop_reason) state.stopReason = a.delta.stop_reason;
           if (a.usage) {
             var prevU = state.usage || {};
-            var ue4 = usageEvent({
+            var umd = {
               prompt_tokens: prevU.prompt_tokens,
               completion_tokens: a.usage.output_tokens,
               total_tokens: (prevU.prompt_tokens || 0) + (a.usage.output_tokens || 0)
-            });
+            };
+            if (prevU.cached_tokens) umd.cached_tokens = prevU.cached_tokens;
+            var ue4 = usageEvent(umd);
             if (ue4) out.push(ue4);
           }
         } else if (t === 'message_stop') {
@@ -1205,6 +1301,19 @@
       });
       copy.models = Array.isArray(copy.models) ? copy.models : [];
     }
+    copy.pinned = copy.pinned === true;
+    copy.folder = typeof copy.folder === 'string' ? copy.folder.trim().slice(0, 40) : '';
+    copy.tags = cleanTags(copy.tags);
+    if (copy.mode === 'compare' && Array.isArray(copy.rounds)) {
+      copy.rounds.forEach(function (r) {
+        if (!r || typeof r !== 'object') return;
+        r.blind = r.blind === true;
+        r.vote = typeof r.vote === 'string' ? r.vote.slice(0, 240) : '';
+      });
+    }
+    if (copy.contextSummary && typeof copy.contextSummary === 'object' && typeof copy.contextSummary.text === 'string' && copy.contextSummary.text.trim()) {
+      copy.contextSummary = { text: copy.contextSummary.text.slice(0, 12000), through: Math.max(0, Math.floor(Number(copy.contextSummary.through) || 0)), createdAt: Number(copy.contextSummary.createdAt) || 0 };
+    } else delete copy.contextSummary;
     copy.title = typeof copy.title === 'string' && copy.title.trim() ? copy.title.slice(0, 120) : '새 대화';
     copy.createdAt = Number(copy.createdAt) || Date.now();
     copy.updatedAt = Number(copy.updatedAt) || copy.createdAt;
@@ -1238,7 +1347,9 @@
         temperature: st.temperature,
         models: st.models,
         customModels: st.customModels,
-        synthesisJudge: st.synthesisJudge || null
+        synthesisJudge: st.synthesisJudge || null,
+        maxTokens: st.maxTokens, reasoningEffort: st.reasoningEffort, blindCompare: st.blindCompare,
+        promptLibrary: st.promptLibrary, comparePresets: st.comparePresets, folders: st.folders
       },
       sessions: sessions,
       trash: trash
@@ -1301,7 +1412,7 @@
 
   function sessionHaystack(s) {
     if (!s) return '';
-    var parts = [s.title || '', s.mode || ''];
+    var parts = [s.title || '', s.mode || '', s.folder || '', (Array.isArray(s.tags) ? s.tags.map(function (t) { return '#' + t; }).join(' ') : '')];
     if (s.model) parts.push(s.model.provider || '', s.model.model || '');
     if (Array.isArray(s.models)) {
       s.models.forEach(function (m) { parts.push(m.provider || '', m.model || ''); });
@@ -1922,6 +2033,7 @@
     if (st.customModels && typeof st.customModels === 'object') {
       for (var c in st.customModels) if (Object.prototype.hasOwnProperty.call(st.customModels, c) && st.customModels[c]) return true;
     }
+    if ((st.promptLibrary && st.promptLibrary.length) || (st.comparePresets && st.comparePresets.length) || (st.folders && st.folders.length)) return true;
     if (st.modelLists && typeof st.modelLists === 'object') {
       for (var m in st.modelLists) if (Object.prototype.hasOwnProperty.call(st.modelLists, m) && st.modelLists[m] && st.modelLists[m].length) return true;
     }
@@ -2005,7 +2117,15 @@
       if (!local.customModels[p] && remote.customModels[p]) local.customModels[p] = remote.customModels[p];
       if ((!local.modelLists[p] || !local.modelLists[p].length) && remote.modelLists[p] && remote.modelLists[p].length) local.modelLists[p] = remote.modelLists[p];
     });
-    return local;
+    if (!local.maxTokens && remote.maxTokens) local.maxTokens = remote.maxTokens;
+    if (!local.reasoningEffort && remote.reasoningEffort) local.reasoningEffort = remote.reasoningEffort;
+    ['promptLibrary','comparePresets'].forEach(function (k) {
+      var seen = {};
+      local[k].forEach(function (it) { seen[it.id] = true; });
+      remote[k].forEach(function (it) { if (!seen[it.id]) local[k].push(it); });
+    });
+    remote.folders.forEach(function (f) { if (local.folders.indexOf(f) === -1) local.folders.push(f); });
+    return normalizeSettings(local);
   }
 
   /* 병합하기: 세션은 id별 최신, 휴지통은 합집합(최신 deletedAt), 설정은 빈 항목만 원격으로 채움, 키는 로컬 우선 + 없는 것만 원격 */
@@ -2520,6 +2640,143 @@
     return chips;
   }
 
+
+  /* ------------------------------------------------------------ 확장 기능 순수 로직 */
+  function cleanTags(raw) {
+    var list = Array.isArray(raw) ? raw : String(raw || '').split(/[,\s]+/);
+    var out = []; var seen = {};
+    list.forEach(function (t) {
+      var v = String(t || '').trim().replace(/^#+/, '').slice(0, 30);
+      if (!v || seen[v] || out.length >= 10) return;
+      seen[v] = true; out.push(v);
+    });
+    return out;
+  }
+  function modelMeta(settings, provider, model) {
+    var list = settings && settings.modelLists && settings.modelLists[provider];
+    if (!Array.isArray(list)) return null;
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === model) return list[i];
+    return null;
+  }
+  function usageCost(usage, pricing) {
+    if (!usage || typeof usage !== 'object') return null;
+    if (usage.cost !== undefined && usage.cost !== null && isFinite(Number(usage.cost))) return Number(usage.cost);
+    if (!pricing) return null;
+    var pp = Number(pricing.prompt); var pc = Number(pricing.completion);
+    if (!isFinite(pp) && !isFinite(pc)) return null;
+    var cost = (Number(usage.prompt_tokens) || 0) * (isFinite(pp) ? pp : 0) + (Number(usage.completion_tokens) || 0) * (isFinite(pc) ? pc : 0);
+    return cost;
+  }
+  function fmtCost(cost) {
+    if (cost === null || cost === undefined || !isFinite(Number(cost))) return '';
+    var c = Number(cost);
+    if (c === 0) return '$0';
+    if (c < 0.0001) return '$' + c.toFixed(6);
+    if (c < 0.01) return '$' + c.toFixed(4);
+    return '$' + c.toFixed(3);
+  }
+  function formatUsage(usage, pricing) {
+    if (!usage || typeof usage !== 'object') return '';
+    var pt = Number(usage.prompt_tokens) || 0;
+    var ct = Number(usage.completion_tokens) || 0;
+    var tt = Number(usage.total_tokens) || (pt + ct);
+    if (!tt) return '';
+    var parts = ['입력 ' + pt.toLocaleString('en-US') + ' · 출력 ' + ct.toLocaleString('en-US') + '토큰'];
+    if (Number(usage.reasoning_tokens) > 0) parts.push('추론 ' + Number(usage.reasoning_tokens).toLocaleString('en-US'));
+    var cost = usageCost(usage, pricing);
+    if (cost !== null) parts.push(fmtCost(cost));
+    return parts.join(' · ');
+  }
+  function contextEstimate(input) {
+    input = input || {};
+    var used = 0;
+    if (input.usage && Number(input.usage.prompt_tokens) > 0) used = Number(input.usage.prompt_tokens);
+    else {
+      used = estimateTokens(input.systemPrompt || '');
+      (Array.isArray(input.messages) ? input.messages : []).forEach(function (m) {
+        used += estimateTokens(m && (m.content || m.text || ''));
+        if (m && Array.isArray(m.attachments)) m.attachments.forEach(function (a) { if (a && a.text) used += estimateTokens(a.text); });
+      });
+      used += estimateTokens(input.draft || '');
+    }
+    var limit = Number(input.contextLength) > 0 ? Math.floor(Number(input.contextLength)) : null;
+    return { used: used, limit: limit, pct: limit ? Math.min(999, Math.round(used / limit * 1000) / 10) : null, exact: !!(input.usage && Number(input.usage.prompt_tokens) > 0) };
+  }
+  function voteStats(sessions) {
+    var by = {};
+    (Array.isArray(sessions) ? sessions : []).forEach(function (s) {
+      if (!s || s.mode !== 'compare' || !Array.isArray(s.rounds)) return;
+      s.rounds.forEach(function (r) {
+        if (!r || !r.vote || !Array.isArray(r.results)) return;
+        r.results.forEach(function (res) {
+          if (!res || res.status !== 'done') return;
+          var k = res.provider + '|' + res.model;
+          if (!by[k]) by[k] = { provider: res.provider, model: res.model, wins: 0, total: 0, winRate: 0 };
+          by[k].total++;
+          if (r.vote === res.resKey) by[k].wins++;
+        });
+      });
+    });
+    var out = Object.keys(by).map(function (k) { var v = by[k]; v.winRate = v.total ? Math.round(v.wins / v.total * 1000) / 10 : 0; return v; });
+    out.sort(function (a, b) { return b.wins - a.wins || b.winRate - a.winRate || b.total - a.total; });
+    return out;
+  }
+  function mdDate(ts) { try { return new Date(Number(ts) || Date.now()).toISOString().slice(0, 16).replace('T', ' '); } catch (e) { return ''; } }
+  function roundToMarkdown(session, round, idx) {
+    var lines = ['## 질문 ' + ((idx || 0) + 1) + (round && round.createdAt ? ' · ' + mdDate(round.createdAt) : ''), '', String(round && round.prompt || ''), ''];
+    ((round && round.results) || []).forEach(function (res) {
+      lines.push('### ' + (res.model || '') + ' (' + (res.provider || '') + ')' + (round.vote && round.vote === res.resKey ? ' 🏆' : ''), '');
+      if (res.usage) { var u = formatUsage(res.usage, res.pricing); if (u) lines.push('> ' + u, ''); }
+      lines.push(String(res.text || (res.error ? '(오류: ' + res.error + ')' : '(내용 없음)')), '');
+    });
+    if (round && round.synthesis && round.synthesis.text) {
+      lines.push('### ✨ 최선의 답변 · ' + (round.synthesis.model || '') + ' (' + (round.synthesis.provider || '') + ')', '', String(round.synthesis.text), '');
+    }
+    return lines.join('\n');
+  }
+  function sessionToMarkdown(session, opts) {
+    opts = opts || {};
+    if (!session) return '';
+    var lines = ['# ' + String(session.title || 'JaeyunAI 대화'), '', '- 모드: ' + (session.mode === 'compare' ? '비교' : '채팅'), '- 내보낸 시각: ' + mdDate(Date.now())];
+    if (session.folder) lines.push('- 폴더: ' + session.folder);
+    if (Array.isArray(session.tags) && session.tags.length) lines.push('- 태그: ' + session.tags.map(function (t) { return '#' + t; }).join(' '));
+    lines.push('');
+    if (session.mode === 'compare') {
+      (session.rounds || []).forEach(function (r, i) {
+        if (opts.roundId && r.id !== opts.roundId) return;
+        lines.push(roundToMarkdown(session, r, i));
+      });
+    } else {
+      if (session.contextSummary && session.contextSummary.text) lines.push('## 이전 대화 요약', '', session.contextSummary.text, '');
+      (session.messages || []).forEach(function (m) {
+        if (m.role === 'user') lines.push('## 나', '', String(m.content || ''), '');
+        else {
+          lines.push('## ' + (m.model || 'AI') + (m.provider ? ' (' + m.provider + ')' : ''), '');
+          if (m.usage) { var u = formatUsage(m.usage, m.pricing); if (u) lines.push('> ' + u, ''); }
+          lines.push(String(m.content || (m.error ? '(오류: ' + m.error + ')' : '')), '');
+        }
+      });
+    }
+    return lines.join('\n').replace(/\n{3,}/g, '\n\n') + '\n';
+  }
+  function storageReport(entries, limitBytes) {
+    var limit = Number(limitBytes) > 0 ? Number(limitBytes) : 5 * 1024 * 1024;
+    var rows = (Array.isArray(entries) ? entries : []).map(function (e) {
+      var bytes = utf8Bytes(String(e && e.key || '')) + utf8Bytes(String(e && e.value || ''));
+      return { key: String(e && e.key || ''), bytes: bytes };
+    }).sort(function (a, b) { return b.bytes - a.bytes; });
+    var total = rows.reduce(function (a, r) { return a + r.bytes; }, 0);
+    var pct = Math.round(total / limit * 1000) / 10;
+    return { total: total, limit: limit, pct: pct, level: pct >= 90 ? 'bad' : (pct >= 70 ? 'warn' : 'ok'), rows: rows };
+  }
+  function buildSummaryPrompt(messages) {
+    var body = (Array.isArray(messages) ? messages : []).map(function (m) {
+      return (m.role === 'user' ? '사용자' : 'AI') + ': ' + String(m.content || m.text || '').slice(0, 4000);
+    }).join('\n\n');
+    if (!body.trim()) return '';
+    return '아래 대화를 이후 대화의 맥락으로 쓸 수 있게 한국어로 요약해 줘. 결정 사항, 중요한 사실, 사용자 선호, 미해결 질문을 빠뜨리지 말고 간결한 불릿으로 정리해 줘. 요약만 출력해.\n\n' + body.slice(0, 60000);
+  }
+
   /* ------------------------------------------------------------ export */
   root.JAI = {
     STORAGE: STORAGE,
@@ -2571,6 +2828,10 @@
     extractErrorMessage: extractErrorMessage,
     parseError: parseError,
     retryWithoutTemperature: retryWithoutTemperature,
+    retryWithoutGenParams: retryWithoutGenParams,
+    stripGenParams: stripGenParams,
+    cleanTags: cleanTags,
+    Extras: { modelMeta: modelMeta, usageCost: usageCost, fmtCost: fmtCost, formatUsage: formatUsage, contextEstimate: contextEstimate, voteStats: voteStats, roundToMarkdown: roundToMarkdown, sessionToMarkdown: sessionToMarkdown, storageReport: storageReport, buildSummaryPrompt: buildSummaryPrompt },
     createSSEDecoder: createSSEDecoder,
     MD: { render: renderMarkdown, inline: renderInline, escapeHtml: escapeHtml, renderMath: renderMath },
     Backup: { build: buildBackup, parse: parseBackupImport, mergeSessions: mergeSessions, stripSecrets: stripSecrets },
