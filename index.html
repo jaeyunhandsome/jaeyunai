@@ -51,6 +51,18 @@
     <div class="sb-presets" id="sbPresets" aria-label="빠른 비교 프리셋">
       <div class="sb-section-title">빠른 비교 프리셋</div>
       <div id="presetList" class="preset-list"></div>
+      <div class="sb-mini-row">
+        <button id="savePresetBtn" class="btn xs ghost" type="button">＋ 현재 선택 저장</button>
+        <button id="voteStatsBtn" class="btn xs ghost" type="button">🏆 모델 전적</button>
+      </div>
+    </div>
+
+    <div class="sb-library" id="sbLibrary" aria-label="프롬프트 라이브러리">
+      <div class="sb-section-title">📚 프롬프트 라이브러리</div>
+      <div id="promptLibraryList" class="preset-list"></div>
+      <div class="sb-mini-row">
+        <button id="savePromptBtn" class="btn xs ghost" type="button">＋ 입력창 내용 저장</button>
+      </div>
     </div>
 
     <div class="sb-foot">
@@ -87,6 +99,7 @@
           </button>
           <div id="chatModelMenu" class="model-menu" role="listbox" aria-label="모델 선택" hidden></div>
         </div>
+        <button id="exportMdBtn" class="btn ghost sm" type="button" aria-label="Markdown으로 내보내기" title="현재 대화를 Markdown(.md)으로 내보내기">⬇ MD</button>
         <button id="topNewBtn" class="btn ghost sm" type="button" aria-label="새 대화">＋ 새 대화</button>
       </div>
     </header>
@@ -117,6 +130,7 @@
         <div class="cmp-toolbar">
           <div class="cmp-toolbar-label">⚖ 비교할 모델 <span class="cmp-count" id="cmpCount">0/4</span></div>
           <div id="cmpSelectedChips" class="cmp-selected"></div>
+          <button id="blindToggleBtn" class="btn ghost sm" type="button" aria-pressed="false" title="모델 이름을 가리고 답변만 보고 투표해요">🙈 블라인드</button>
           <button id="cmpPickBtn" class="btn ghost sm" type="button" aria-expanded="false">＋ 모델 선택</button>
         </div>
         <div id="cmpPicker" class="cmp-picker" hidden></div>
@@ -151,6 +165,7 @@
         <span id="quotaBarChips" class="quota-bar-chips"></span>
         <span class="quota-bar-caret" aria-hidden="true">›</span>
       </button>
+      <div id="contextBar" class="context-bar" hidden></div>
       <div id="attachRow" class="attach-row" hidden></div>
       <div class="composer-box">
         <button id="attachBtn" class="icon-btn composer-ic" type="button" aria-label="파일 첨부 (이미지·PDF·텍스트·코드)" title="파일 첨부 (이미지·PDF·텍스트·코드)">📎</button>
@@ -289,6 +304,28 @@
           <output id="setTempOut" for="setTempRange">0.7</output>
         </div>
         <p class="hint">Temperature 는 모델별로 지원 여부가 달라요. GPT‑6 · Claude 5.6 · Gemini 3.5+ 처럼 자체 샘플링을 쓰는 모델에는 자동으로 보내지 않아요.</p>
+        <div class="gen-param-row">
+          <label class="field-label" for="setMaxTokens">최대 출력 토큰 <span class="muted">(비우면 기본값)</span></label>
+          <input id="setMaxTokens" class="text-input gen-param-input" type="number" min="64" max="200000" step="64" placeholder="기본값">
+          <label class="field-label" for="setReasoning">추론 강도</label>
+          <select id="setReasoning" class="model-select gen-param-input">
+            <option value="">기본값 (보내지 않음)</option>
+            <option value="low">낮음</option>
+            <option value="medium">보통</option>
+            <option value="high">높음</option>
+          </select>
+        </div>
+        <p class="hint">모델이 거부하면(400) 이 파라미터를 빼고 자동으로 한 번 더 보내요. Anthropic은 추론 강도를 켜면 최대 토큰이 추론 예산보다 크게 자동 조정돼요.</p>
+        <label class="check-row"><input id="setBlindCompare" type="checkbox"> ⚖ 비교 기본값을 블라인드로 (이름 가리고 투표)</label>
+      </section>
+
+      <section class="settings-sec">
+        <h3>💾 저장 공간</h3>
+        <div id="storageReport" class="storage-report"></div>
+        <p class="hint">대화는 이 브라우저 localStorage에 저장돼요(보통 약 5MB 한계). 70% 넘으면 경고하고, 이미지 원본 정리로 공간을 확보할 수 있어요. IndexedDB 이전은 동기화·백업 호환을 깨뜨릴 위험이 있어 하지 않았어요.</p>
+        <div class="backup-row">
+          <button id="storageCleanBtn" class="btn" type="button">이미지 원본 정리</button>
+        </div>
       </section>
 
       <section class="settings-sec">
@@ -318,6 +355,20 @@
     </div>
     <div class="modal-body">
       <div id="quotaModalBody" class="quota-body"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────────────────── 🏆 모델 전적 모달 ───────────────────────────── -->
+<div id="statsModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="statsTitle" hidden>
+  <div class="modal-card trash-card">
+    <div class="modal-head">
+      <h2 id="statsTitle">🏆 모델 전적</h2>
+      <button id="statsCloseBtn" class="icon-btn" type="button" aria-label="전적 닫기">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="hint">블라인드 비교에서 투표한 라운드만 집계해요. 승률은 투표한 라운드 중 그 모델이 참여한 판 기준이에요.</p>
+      <div id="statsList" class="stats-list"></div>
     </div>
   </div>
 </div>
