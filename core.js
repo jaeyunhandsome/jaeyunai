@@ -27,6 +27,11 @@
   var SYNTH_SECTIONS = ['### 공통 핵심', '### 모델별 장단점 · 엇갈린 지점', '### 최선의 최종 답변'];
   var ANTHROPIC_VERSION = '2026-10-21';
   var ANTHROPIC_MAX_TOKENS = 16384;
+  /* PDF 첨부 — 15MB 이하, 글자 추출은 30,000자까지(넘으면 …(이하 생략)… 로 자름) */
+  var PDF_MAX_BYTES = 15 * 1024 * 1024;
+  var PDF_MAX_TEXT_CHARS = 30000;
+  var PDF_TEXT_TRUNC_NOTE = '\n…(이하 생략)…';
+  var PDF_MIME = 'application/pdf';
 
   var PROVIDER_IDS = ['openrouter', 'gemini', 'openai', 'anthropic', 'ollama'];
 
@@ -299,6 +304,180 @@
     return false;
   }
 
+  /* --------------------------------------------------------------- PDF 첨부 도우미 */
+  function fmtBytes(n) {
+    n = Number(n) || 0;
+    if (n <= 0) return '';
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) { var kb = n / 1024; return (kb >= 10 ? Math.round(kb) : Math.round(kb * 10) / 10) + ' KB'; }
+    var mb = n / 1048576;
+    return (Math.round(mb * 10) / 10) + ' MB';
+  }
+
+  function isPdfFile(name, mime) {
+    var m = String(mime || '').toLowerCase();
+    if (m === PDF_MIME || m.indexOf(PDF_MIME) === 0) return true;
+    return /\.pdf$/i.test(String(name || ''));
+  }
+
+  /* 크기 가드 — 통과하면 '' , 아니면 한국어 오류 문구 */
+  function pdfSizeError(size) {
+    var n = Number(size) || 0;
+    if (n > PDF_MAX_BYTES) return 'PDF 파일이 15MB를 넘어요 (' + fmtBytes(n) + '). 15MB 이하 파일만 첨부할 수 있어요.';
+    if (n <= 0) return '비어 있는 PDF 파일이에요. 파일을 다시 선택해 주세요.';
+    return '';
+  }
+
+  function pdfPageLabel(pageCount) {
+    var n = Number(pageCount) || 0;
+    return n > 0 ? n + '쪽' : '';
+  }
+
+  /* pdf.js 로 뽑은 페이지별 글자 배열 → '[p.1] …' 라벨 텍스트 + 길이 제한(…(이하 생략)…) */
+  function formatPdfPages(pages, opts) {
+    opts = opts || {};
+    var max = Number(opts.maxChars) > 0 ? Number(opts.maxChars) : PDF_MAX_TEXT_CHARS;
+    var list = Array.isArray(pages) ? pages : [];
+    var blocks = [];
+    var included = 0;
+    for (var i = 0; i < list.length; i++) {
+      var raw = list[i];
+      var t = String(raw === null || raw === undefined ? '' : raw).replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+      if (!t) continue;
+      included++;
+      blocks.push('[p.' + (i + 1) + ']\n' + t);
+    }
+    var totalPages = Number(opts.totalPages) || list.length;
+    var full = blocks.join('\n\n');
+    var text = full;
+    var truncated = false;
+    if (full.length > max) {
+      truncated = true;
+      var cut = full.slice(0, max);
+      var nl = cut.lastIndexOf('\n');
+      if (nl >= Math.floor(max * 0.6)) cut = cut.slice(0, nl);
+      text = cut.replace(/\s+$/, '') + PDF_TEXT_TRUNC_NOTE;
+    } else if (opts.partial && text) {
+      truncated = true;
+      text = text + PDF_TEXT_TRUNC_NOTE;
+    }
+    return {
+      text: text, totalPages: totalPages, includedPages: included,
+      chars: text.length, truncated: truncated, hasText: included > 0
+    };
+  }
+
+  /* 첨부 객체에서 PDF base64 꺼내기 (dataBase64 · data · dataUrl 모두 허용) */
+  function pdfBase64Of(att) {
+    if (!att || typeof att !== 'object') return '';
+    var raw = att.dataBase64 != null ? att.dataBase64 : (att.data != null ? att.data : (att.dataUrl || ''));
+    var s = String(raw || '');
+    var m = /^data:[^;,]*;base64,(.*)$/.exec(s);
+    if (m) s = m[1];
+    return s;
+  }
+
+  function pdfAttachBlock(att) {
+    var name = att && att.name ? String(att.name) : 'PDF 파일';
+    var pc = Number(att && att.pageCount) || 0;
+    var pages = pc > 0 ? ' (' + pc + '쪽)' : '';
+    var head = '\n\n--- 첨부 PDF: ' + name + pages + ' ---\n';
+    var txt = att && att.text != null ? String(att.text) : '';
+    if (txt.trim()) {
+      return head + '[PDF 글자 추출' + (pc > 0 ? ' · ' + pc + '쪽' : '') + ']\n' + txt;
+    }
+    if (att && att.hasText === false) {
+      return head + '(PDF에서 글자를 뽑지 못했어요 — 스캔 이미지 PDF일 수 있어요. Gemini로 보내면 원본을 바로 읽을 수 있어요.)';
+    }
+    if (pdfBase64Of(att)) {
+      return head + '(PDF에서 글자를 뽑지 못했어요 — 스캔 이미지 PDF일 수 있어요. Gemini로 보내면 원본을 바로 읽을 수 있어요.)';
+    }
+    return head + '(이 PDF의 원문은 저장되지 않아 이번 요청에서 빠졌어요 — 필요하면 PDF를 다시 첨부해 주세요.)';
+  }
+
+  /* 대화 메시지들에 PDF 첨부가 얼마나 있는지 (Gemini 원본 거부 시 글자 추출본 재시도 판단용) */
+  function pdfAttachmentInfo(messages) {
+    var count = 0, withText = 0, withData = 0;
+    var list = Array.isArray(messages) ? messages : [];
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i];
+      if (!m || m.role !== 'user' || !Array.isArray(m.attachments)) continue;
+      for (var a = 0; a < m.attachments.length; a++) {
+        var att = m.attachments[a];
+        if (!att || att.type !== 'pdf') continue;
+        count++;
+        if (String(att.text || '').trim()) withText++;
+        if (pdfBase64Of(att)) withData++;
+      }
+    }
+    return { count: count, withText: withText, withData: withData };
+  }
+
+  /* 저장용 PDF 메타데이터만 남기기 — base64·추출 글자는 절대 localStorage/백업/동기화에 넣지 않는다 */
+  function pdfMetaOnly(att) {
+    if (!att || typeof att !== 'object') return att;
+    if (att.type !== 'pdf') return att;
+    return {
+      type: 'pdf',
+      name: String(att.name || 'PDF 파일'),
+      size: Number(att.size) || 0,
+      pageCount: Number(att.pageCount) || 0
+    };
+  }
+
+  function stripPdfAttachmentList(atts) {
+    if (!Array.isArray(atts)) return atts;
+    var hasPdf = false;
+    for (var i = 0; i < atts.length; i++) { if (atts[i] && atts[i].type === 'pdf') { hasPdf = true; break; } }
+    if (!hasPdf) return atts;
+    return atts.map(pdfMetaOnly);
+  }
+
+  function shallowCopyObject(o) {
+    var out = {};
+    Object.keys(o).forEach(function (k) { out[k] = o[k]; });
+    return out;
+  }
+
+  /* 세션 배열 → PDF 원문/글자를 메타만 남긴 복사본 (원본 state.sessions 는 그대로 유지) */
+  function stripPdfPayloads(sessions) {
+    var list = Array.isArray(sessions) ? sessions : [];
+    return list.map(function (s) {
+      if (!s || typeof s !== 'object') return s;
+      var hasMsgs = Array.isArray(s.messages), hasRounds = Array.isArray(s.rounds);
+      if (!hasMsgs && !hasRounds) return s;
+      var out = shallowCopyObject(s);
+      if (hasMsgs) {
+        out.messages = s.messages.map(function (m) {
+          if (!m || !Array.isArray(m.attachments)) return m;
+          var mc = shallowCopyObject(m);
+          mc.attachments = stripPdfAttachmentList(m.attachments);
+          return mc;
+        });
+      }
+      if (hasRounds) {
+        out.rounds = s.rounds.map(function (r) {
+          if (!r || !Array.isArray(r.attachments)) return r;
+          var rc = shallowCopyObject(r);
+          rc.attachments = stripPdfAttachmentList(r.attachments);
+          return rc;
+        });
+      }
+      return out;
+    });
+  }
+
+  /* pdf.js 오류 → 한국어 안내 (암호 걸림 · 손상 · 로더 실패) */
+  function pdfLoadErrorText(err) {
+    var name = err && err.name ? String(err.name) : '';
+    var msg = err && err.message ? String(err.message) : String(err || '');
+    var s = name + ' ' + msg;
+    if (/password/i.test(s)) return '암호가 걸린 PDF예요 — 잠금을 푼 PDF로 다시 첨부해 주세요.';
+    if (/invalidpdf|invalid pdf|missing pdf|corrupt|format|unsupported/i.test(s)) return 'PDF 파일이 손상되었거나 올바른 PDF가 아니에요.';
+    if (/pdf\.js|script load|load failed|network|import/i.test(s)) return 'PDF 글자 추출 도구(pdf.js)를 불러오지 못했어요 — 인터넷 연결을 확인해 주세요.';
+    return 'PDF를 읽지 못했어요 — 파일을 다시 선택해 주세요.';
+  }
+
   /* --------------------------------------------------------------- 요청 빌더 */
   function splitDataUrl(dataUrl) {
     var s = String(dataUrl || '');
@@ -312,10 +491,14 @@
     return '\n\n--- 첨부 파일: ' + name + ' ---\n' + String(att && att.text != null ? att.text : '');
   }
 
-  /* 내부 메시지 [{role, content, attachments?}] → 제공사 공통 정규화 */
+  /* 내부 메시지 [{role, content, attachments?}] → 제공사 공통 정규화
+   * PDF 첨부: provider === 'gemini' 는 원본 inlineData(application/pdf) 로,
+   * 그 밖의 제공사(OpenRouter·OpenAI·Anthropic)는 pdf.js 글자 추출 텍스트([p.N])로 넣는다.
+   * opts.pdfMode === 'text' 이면 Gemini 도 글자 추출본으로 보낸다(원본 거부 시 폴백). */
   function normalizeMessages(provider, model, messages, opts) {
     opts = opts || {};
     var vision = supportsVision(provider, model);
+    var pdfNative = provider === 'gemini' && opts.pdfMode !== 'text';
     var out = [];
     var list = Array.isArray(messages) ? messages : [];
     for (var i = 0; i < list.length; i++) {
@@ -323,6 +506,7 @@
       if (!msg || (msg.role !== 'user' && msg.role !== 'assistant')) continue;
       var text = String(msg.content == null ? '' : msg.content);
       var images = [];
+      var pdfs = [];
       if (msg.role === 'user' && Array.isArray(msg.attachments)) {
         var skipped = 0;
         for (var a = 0; a < msg.attachments.length; a++) {
@@ -337,6 +521,13 @@
             } else {
               skipped++;
             }
+          } else if (att.type === 'pdf') {
+            var b64 = pdfBase64Of(att);
+            if (pdfNative && b64) {
+              pdfs.push({ mime: PDF_MIME, data: b64, name: String(att.name || 'PDF 파일') });
+            } else {
+              text += pdfAttachBlock(att);
+            }
           }
         }
         if (skipped > 0) {
@@ -344,13 +535,14 @@
         }
       }
       if (msg.role === 'assistant' && !text.trim()) continue;
-      if (msg.role === 'user' && !text.trim() && images.length === 0) continue;
+      if (msg.role === 'user' && !text.trim() && images.length === 0 && pdfs.length === 0) continue;
       var prev = out.length ? out[out.length - 1] : null;
       if (prev && prev.role === msg.role) {
         prev.text = prev.text && text ? prev.text + '\n\n' + text : (prev.text || text);
         prev.images = prev.images.concat(images);
+        prev.pdfs = prev.pdfs.concat(pdfs);
       } else {
-        out.push({ role: msg.role, text: text, images: images });
+        out.push({ role: msg.role, text: text, images: images, pdfs: pdfs });
       }
     }
     /* Anthropic 등은 첫 메시지가 user 여야 함 → 앞쪽 assistant 제거 */
@@ -378,6 +570,9 @@
     if (m.text) parts.push({ text: m.text });
     m.images.forEach(function (img) {
       parts.push({ inlineData: { mimeType: img.mime, data: img.data } });
+    });
+    (m.pdfs || []).forEach(function (pdf) {
+      parts.push({ inlineData: { mimeType: PDF_MIME, data: pdf.data } });
     });
     return parts;
   }
@@ -997,9 +1192,15 @@
     stripSecrets(copy);
     if (copy.mode === 'chat') {
       copy.messages = Array.isArray(copy.messages) ? copy.messages : [];
+      copy.messages.forEach(function (m) {
+        if (m && Array.isArray(m.attachments)) m.attachments = stripPdfAttachmentList(m.attachments);
+      });
       copy.model = copy.model && typeof copy.model === 'object' ? { provider: copy.model.provider, model: copy.model.model } : null;
     } else {
       copy.rounds = Array.isArray(copy.rounds) ? copy.rounds : [];
+      copy.rounds.forEach(function (r) {
+        if (r && Array.isArray(r.attachments)) r.attachments = stripPdfAttachmentList(r.attachments);
+      });
       copy.models = Array.isArray(copy.models) ? copy.models : [];
     }
     copy.title = typeof copy.title === 'string' && copy.title.trim() ? copy.title.slice(0, 120) : '새 대화';
@@ -1669,9 +1870,18 @@
   function collectData(local, includeKey) {
     local = local || {};
     var data = {};
-    data[STORAGE.SESSIONS] = JSON.stringify(Array.isArray(local.sessions) ? local.sessions : []);
+    /* PDF 원문(base64)·추출 글자는 Firestore 업로드 데이터에도 넣지 않는다 — 메타만 */
+    var sessions = Array.isArray(local.sessions) ? local.sessions : [];
+    data[STORAGE.SESSIONS] = JSON.stringify(stripPdfPayloads(sessions));
     data[STORAGE.SETTINGS] = JSON.stringify(local.settings || {});
-    data[STORAGE.TRASH] = JSON.stringify(Array.isArray(local.trash) ? local.trash : []);
+    var trash = Array.isArray(local.trash) ? local.trash : [];
+    var safeTrash = trash.map(function (t) {
+      if (!t || typeof t !== 'object' || !t.session) return t;
+      var tc = shallowCopyObject(t);
+      tc.session = stripPdfPayloads([t.session])[0];
+      return tc;
+    });
+    data[STORAGE.TRASH] = JSON.stringify(safeTrash);
     if (includeKey) {
       var k = normalizeKeys(local.keys);
       if (hasAnyKey(k)) data[STORAGE.KEYS] = JSON.stringify(k);
@@ -2033,6 +2243,20 @@
     allowsTemperature: allowsTemperature,
     supportsVision: supportsVision,
     splitDataUrl: splitDataUrl,
+    PDF_MAX_BYTES: PDF_MAX_BYTES,
+    PDF_MAX_TEXT_CHARS: PDF_MAX_TEXT_CHARS,
+    PDF_TEXT_TRUNC_NOTE: PDF_TEXT_TRUNC_NOTE,
+    fmtBytes: fmtBytes,
+    isPdfFile: isPdfFile,
+    pdfSizeError: pdfSizeError,
+    pdfPageLabel: pdfPageLabel,
+    formatPdfPages: formatPdfPages,
+    pdfBase64Of: pdfBase64Of,
+    pdfAttachBlock: pdfAttachBlock,
+    pdfAttachmentInfo: pdfAttachmentInfo,
+    pdfMetaOnly: pdfMetaOnly,
+    stripPdfPayloads: stripPdfPayloads,
+    pdfLoadErrorText: pdfLoadErrorText,
     normalizeMessages: normalizeMessages,
     buildRequest: buildRequest,
     buildModelsRequest: buildModelsRequest,
