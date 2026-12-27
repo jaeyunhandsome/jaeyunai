@@ -143,13 +143,13 @@
     <footer id="composer" class="composer">
       <div id="attachRow" class="attach-row" hidden></div>
       <div class="composer-box">
-        <button id="attachBtn" class="icon-btn composer-ic" type="button" aria-label="파일 첨부 (이미지·텍스트·코드)" title="파일 첨부">📎</button>
-        <input id="fileInput" type="file" multiple hidden accept="image/*,.txt,.md,.py,.js,.ts,.jsx,.tsx,.json,.html,.css,.csv,.java,.c,.cpp,.h,.kt,.swift,.xml,.yml,.yaml,.log,.sql,.sh,text/*">
+        <button id="attachBtn" class="icon-btn composer-ic" type="button" aria-label="파일 첨부 (이미지·PDF·텍스트·코드)" title="파일 첨부 (이미지·PDF·텍스트·코드)">📎</button>
+        <input id="fileInput" type="file" multiple hidden accept="image/*,.pdf,application/pdf,.txt,.md,.py,.js,.ts,.jsx,.tsx,.json,.html,.css,.csv,.java,.c,.cpp,.h,.kt,.swift,.xml,.yml,.yaml,.log,.sql,.sh,text/*">
         <textarea id="promptInput" class="prompt-input" rows="1" placeholder="메시지 입력… (Enter 전송 · Shift+Enter 줄바꿈)" aria-label="메시지 입력"></textarea>
         <button id="stopBtn" class="btn danger sm" type="button" hidden>■ 중지</button>
         <button id="sendBtn" class="btn primary send-btn" type="button" aria-label="전송">➤</button>
       </div>
-      <div id="composerHint" class="composer-hint">Enter 전송 · Shift+Enter 줄바꿈 · 📎로 이미지·코드 첨부</div>
+      <div id="composerHint" class="composer-hint">Enter 전송 · Shift+Enter 줄바꿈 · 📎로 이미지·PDF·텍스트 첨부</div>
     </footer>
   </main>
 </div>

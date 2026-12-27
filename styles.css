@@ -371,6 +371,15 @@ button.prov-pill:hover { border-color: var(--accent-line); }
 .att-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .att-x { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0 2px; font-size: 13px; line-height: 1; }
 .att-x:hover { color: #fca5a5; }
+/* PDF 첨부 칩 — 플랫 배지 + 이름 · 용량 · N쪽 */
+.pdf-chip .att-name { flex: 0 1 auto; min-width: 0; }
+.pdf-badge {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  height: 18px; padding: 0 5px; border-radius: 5px;
+  background: var(--accent-soft); border: 1px solid var(--accent-line); color: #d8ccff;
+  font-size: 10px; font-weight: 800; letter-spacing: .02em; line-height: 1;
+}
+.att-meta { flex: 0 0 auto; color: var(--dim); font-size: 11px; white-space: nowrap; }
 
 .msg-edit { display: flex; flex-direction: column; gap: 6px; width: min(100%, 680px); }
 .msg-edit textarea {
@@ -600,7 +609,9 @@ body.mode-compare .attach-row { max-width: 1200px; }
   display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0;
   background: var(--card); border: 1px solid var(--line2); border-radius: 10px; padding: 4px 6px 4px 4px; font-size: 12px;
 }
-.attach-pending .att-name { max-width: 150px; }
+.attach-pending .att-name { max-width: 150px; flex: 0 1 auto; min-width: 0; }
+.pdf-chip.attach-pending, .pdf-chip.att-chip { padding-left: 5px; }
+.composer.drag-over .composer-box { border-color: var(--accent); }
 
 /* ───────────────────────── 모달 ───────────────────────── */
 .modal {
