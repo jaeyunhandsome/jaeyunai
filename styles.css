@@ -455,6 +455,7 @@ button.prov-pill:hover { border-color: var(--accent-line); }
   flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
   padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--bg); min-width: 0;
 }
+.cmp-toolbar .btn.sm { height: 32px; }
 .cmp-toolbar-label { font-size: 12.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
 .cmp-count { font-size: 11px; font-weight: 800; color: #d8ccff; background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 999px; padding: 0 6px; margin-left: 3px; }
 .cmp-selected { flex: 1 1 160px; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
