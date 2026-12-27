@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JaeyunAI mobile QA (temporary)</title>
+<style>
+  body { margin: 0; background: #05070a; color: #e8edf4; font: 13px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 15px; padding: 10px 14px; margin: 0; border-bottom: 1px solid #1e2633; }
+  #frames { display: flex; gap: 14px; padding: 14px; align-items: flex-start; overflow-x: auto; }
+  .qa-col { flex: 0 0 auto; }
+  .qa-label { font-size: 12px; color: #8f9bb0; padding: 0 0 6px 2px; }
+  iframe { border: 1px solid #2a3342; border-radius: 10px; background: #090c10; display: block; }
+  pre { margin: 0; padding: 12px 14px; font: 11px/1.45 ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; max-height: 40vh; overflow: auto; border-top: 1px solid #1e2633; }
+</style>
+</head>
+<body>
+<h1>JaeyunAI mobile QA — 320 / 360 / 390 / 899 / 900 / 1920px (temporary page)</h1>
+<div id="frames"></div>
+<pre id="out">measuring…</pre>
+<script>
+(async () => {
+  const widths = [320, 360, 390, 899, 900, 1920];
+  const only = widths.slice(0, 3);
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  const results = [];
+  const framesBox = document.getElementById('frames');
+  for (const w of widths) {
+    const col = document.createElement('div');
+    col.className = 'qa-col';
+    const lab = document.createElement('div');
+    lab.className = 'qa-label';
+    lab.textContent = w + 'px';
+    const ifr = document.createElement('iframe');
+    const vis = only.indexOf(w) >= 0;
+    ifr.style.width = w + 'px';
+    ifr.style.height = vis ? '780px' : '600px';
+    if (!vis) ifr.style.display = 'none';
+    ifr.src = './?qa=' + w;
+    col.appendChild(lab);
+    col.appendChild(ifr);
+    framesBox.appendChild(col);
+    await new Promise((res) => { ifr.onload = () => setTimeout(res, 600); });
+    const win = ifr.contentWindow;
+    const doc = win.document;
+    const measure = (label) => ({
+      label: label,
+      sw: doc.documentElement.scrollWidth,
+      cw: doc.documentElement.clientWidth,
+      overflow: doc.documentElement.scrollWidth - doc.documentElement.clientWidth
+    });
+    const out = { w: w, ready: win.JAI_APP_READY === true, innerW: win.innerWidth, checks: [] };
+    out.checks.push(measure('chat'));
+    out.checks.push({ label: 'menuDisplay', v: win.getComputedStyle(doc.getElementById('menuBtn')).display });
+    out.checks.push({ label: 'sbLeftClosed', v: Math.round(doc.getElementById('sidebar').getBoundingClientRect().left) });
+    doc.getElementById('menuBtn').click();
+    await sleep(240);
+    out.checks.push(measure('drawer-open'));
+    out.checks.push({ label: 'sbLeftOpen', v: Math.round(doc.getElementById('sidebar').getBoundingClientRect().left) });
+    out.checks.push({ label: 'sbWidth', v: Math.round(doc.getElementById('sidebar').getBoundingClientRect().width) });
+    if (vis) { /* keep drawer open? no: close via backdrop */ }
+    doc.getElementById('sbBackdrop').click();
+    await sleep(140);
+    doc.getElementById('modeCompareBtn').click();
+    await sleep(240);
+    out.checks.push(measure('compare'));
+    const grid = doc.querySelector('.cmp-grid');
+    out.checks.push({ label: 'cmpCols', v: grid ? win.getComputedStyle(grid).gridTemplateColumns : 'none' });
+    const card = doc.querySelector('.cmp-card');
+    out.checks.push({ label: 'cmpCardWidth', v: card ? Math.round(card.getBoundingClientRect().width) : 0 });
+    doc.getElementById('cmpPickBtn').click();
+    await sleep(200);
+    out.checks.push(measure('compare+picker'));
+    doc.getElementById('cmpPickBtn').click();
+    await sleep(100);
+    doc.getElementById('settingsBtn').click();
+    await sleep(240);
+    out.checks.push(measure('settings'));
+    const card2 = doc.querySelector('#settingsModal .modal-card');
+    out.checks.push({ label: 'settingsCard', v: card2 ? (Math.round(card2.getBoundingClientRect().left) + '..' + Math.round(card2.getBoundingClientRect().right)) : 'none' });
+    out.checks.push({ label: 'settingsOverflowY', v: doc.querySelector('#settingsModal .modal-body') ? doc.querySelector('#settingsModal .modal-body').scrollWidth - doc.querySelector('#settingsModal .modal-body').clientWidth : 0 });
+    doc.getElementById('settingsCloseBtn').click();
+    await sleep(100);
+    doc.getElementById('trashBtn').click();
+    await sleep(200);
+    out.checks.push(measure('trash'));
+    doc.getElementById('trashCloseBtn').click();
+    await sleep(100);
+    doc.getElementById('modeChatBtn').click();
+    await sleep(240);
+    out.checks.push(measure('chat-again'));
+    results.push(out);
+  }
+  document.getElementById('out').textContent = JSON.stringify(results, null, 1);
+  window.__QA_RESULTS = results;
+  document.title = 'QA done — ' + results.length + ' widths';
+})();
+</script>
+</body>
+</html>
