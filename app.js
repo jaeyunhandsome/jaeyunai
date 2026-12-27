@@ -2978,6 +2978,7 @@
       var t = e.target;
       if (!t || !t.closest) return;
       if (t.closest('[data-free-toggle]')) {
+        e.stopPropagation();
         state.freeOnly = !state.freeOnly;
         state.modelMenuActive = -1;
         renderChatModelSelect();
@@ -2986,6 +2987,7 @@
         return;
       }
       if (t.closest('[data-paid-toggle]')) {
+        e.stopPropagation();
         state.mdlPaidOpen = !state.mdlPaidOpen;
         state.modelMenuActive = -1;
         renderChatModelSelect();
@@ -2995,6 +2997,7 @@
       }
       var b = t.closest('.mdl-opt');
       if (!b) return;
+      e.stopPropagation();
       chooseChatModel(Number(b.getAttribute('data-idx')));
     });
     el.chatModelMenu.addEventListener('keydown', function (e) {
@@ -3333,7 +3336,7 @@
     document.addEventListener('click', function (e) {
       var t = e.target;
       if (!t || !t.closest) return;
-      if (state.modelMenuOpen && !t.closest('#chatModelWrap')) closeChatModelMenu(false);
+      if (state.modelMenuOpen && t.isConnected && !t.closest('#chatModelWrap')) closeChatModelMenu(false);
       var openSet = t.closest('[data-open-settings]');
       if (openSet) { openSettings(); return; }
       var quick = t.closest('[data-quick-prompt]');
