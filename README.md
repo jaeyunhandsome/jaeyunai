@@ -34,7 +34,18 @@ ChatGPT(OpenAI) · Gemini(Google) · Claude(Anthropic) · OpenRouter 모델(키 
 - 삭제 시 8초 **되돌리기** 토스트 + **30일 휴지통**(사이드바 `🗑 삭제한 대화`)에서 복원.
 - 자주 쓰는 비교 조합을 저장하지 않아도 프리셋으로 한 번에 선택.
 
+### ☁ Google 로그인 · 실시간 동기화 (`⚙ API 설정` → `☁ 동기화`)
+- `jaeyunstudy` 와 **같은 Firebase 프로젝트(`jaeyunstudy-df3d9`)** 를 그대로 써요(새 프로젝트 만들 필요 없음). 기본 Firebase 웹 설정은 공개 클라이언트 식별자이고, 접근 제어는 Firestore 보안 규칙이 담당합니다.
+- **`Google 로그인`**(`signInWithPopup`, 팝업 차단 시 `signInWithRedirect`) → 로그인하면 같은 Google 계정의 폰·PC와 **실시간 동기화**(`onSnapshot`)돼요. 로그인 중엔 이메일·이름·마지막 동기화 시각·상태 배지와 **`지금 동기화` · `로그아웃`** 버튼이 보여요.
+- **격리된 Firestore 경로** — `users/{uid}/jaeyunai/state` (400KB 초과 시 `users/{uid}/jaeyunai_chunks/c_0…c_{n-1}` 청크 최대 20개 + `dataHash` 매니페스트 + 남는 꼬리 청크 정리). `jaeyunstudy` 의 `users/{uid}/app/state` · `sync_chunks` 와 절대 겹치지 않아요.
+- **`API 키도 같이 동기화` 토글**(기본 **ON**, `localStorage.jai_sync_include_key`) — ON이면 `jai_keys_v1` 도 내 uid 문서 안에 동기화하고, **로그아웃하면 클라우드 키는 그대로 두고 이 기기의 `jai_keys_v1` 를 즉시 삭제**(토스트: `로그아웃했어요. 이 기기에 저장된 API 키도 함께 지웠어요.`) → 공용 PC 안전, 다시 로그인하면 자동 복원. OFF면 업로드에서 키를 빼고 **클라우드에 이미 있던 키를 보존**해요.
+- 첫 연결에서 양쪽 모두 비어 있지 않은 데이터가 있으면 인라인 **3-way 선택**(`클라우드 받기` / `이 기기 올리기` / `병합하기`).
+- 접이식 `고급: 다른 Firebase 프로젝트로 바꾸기 · Firestore 규칙`(설정 코드 붙여넣기·초기화, 규칙 스니펫·복사). 기존 규칙이 `app` 경로만 허용해 `permission-denied` 가 나면 규칙에 추가할 정확한 `jaeyunai` · `jaeyunai_chunks` match 블록을 인라인으로 보여 줘요.
+- **JSON 백업과는 분리** — `jai_keys_v1` 는 백업/복구 파일에 절대 들어가지 않아요.
+
 ### API 설정 (`⚙ API 설정`)
+- 제공사 입력란 헤더 바로 옆에 **`키 발급 ↗`** 플랫 링크 버튼(새 창) — OpenRouter · Google Gemini(AI Studio) · OpenAI Platform · Anthropic Console. 가이드를 펼치지 않아도 바로 발급 페이지로 갈 수 있어요.
+- 제공사 헤더·모델 선택창 왼쪽·비교 칩·비교 카드 헤더에 **플랫 단색 인라인 SVG 아이콘**(그라데이션·글로우·그림자 없음, `providerIconSvg()`).
 - 키 입력란은 마스킹(`password`) + 👁 보기/숨기기, 제공사별 **저장 · 연결 테스트 · 모델 목록 불러오기 · 삭제**.
 - **시스템 프롬프트**와 **Temperature**(0~2) 설정.
 - **JSON 백업/복원** — 대화·휴지통·설정만 내보내며 **API 키는 절대 포함되지 않아요**(가져오기 때도 키 필드는 무시).
@@ -48,7 +59,8 @@ ChatGPT(OpenAI) · Gemini(Google) · Claude(Anthropic) · OpenRouter 모델(키 
 - 다크 차콜(`#090c10` / `#10151e`) + 라일락(`#a78bfa`) 미니멀. 일러스트 없음.
 - PC(≥900px): 접고 펼칠 수 있는 왼쪽 사이드바(상태는 `jai_sidebar_v1`에 저장). 모바일(<900px): ☰ 드로어.
 - 비교 카드 그리드: 모바일 1열 → PC 2열 → 1400px 이상 3~4열. 320 / 360 / 390 / 1920px 모두 가로 넘침 0.
-- `manifest.webmanifest` + `sw.js`(network-first 정적 앱 셸 캐시, **AI API·외부 출처·POST 요청은 절대 캐시하지 않음**) + 아이콘(`icon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`).
+- 사이드바 하단(⚙ API 설정 바로 위)에 **☁ 동기화 상태 행** — 로그인 전엔 '로그인 필요', 로그인 후엔 이메일·실시간 동기화 상태·점 표시. 누르면 설정의 ☁ 동기화 섹션으로 바로 이동.
+- `manifest.webmanifest` + `sw.js`(캐시 `jaeyunai-v3`, network-first 정적 앱 셸 캐시, **AI API·Firebase Auth/Firestore·외부 출처·POST 요청은 절대 캐시하지 않음**) + 아이콘(`icon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`).
 
 ---
 
@@ -100,6 +112,32 @@ icon.svg / favicon-32.png / apple-touch-icon.png / icon-192.png / icon-512.png
 | `jai_trash_v1` | 삭제한 세션 (30일 보관) |
 | `jai_active_v1` | 모드별 현재 열린 세션 id |
 | `jai_sidebar_v1` | PC 사이드바 접힘 상태(`'1'`/`'0'`) |
+| `jai_sync_include_key` | API 키 동기화 토글 원문 문자열 (`'1'` ON / `'0'` OFF, 없으면 기본 ON) — 기기별 · 동기화 안 됨 |
+| `jai_sync_meta` | 마지막으로 맞춘 uid·updatedAt·내용 지문(`sig`) — 기기별 |
+| `jai_fb_config` | (선택) 고급에서 붙여넣은 다른 Firebase 프로젝트 설정 — 기기별 |
+
+동기화 대상은 `jai_sessions_v1` · `jai_settings_v1` · `jai_trash_v1` 와, 토글이 ON일 때만 `jai_keys_v1` 이에요. `jai_active_v1` · `jai_sidebar_v1` · 토글 · Firebase 설정·로그인 상태는 기기별로 남아요.
+
+### Firestore 보안 규칙 (권장)
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
+```
+기존 규칙이 `users/{uid}/app/...` 만 허용한다면 아래 두 블록을 추가하세요(권한 오류 때 설정 화면에도 그대로 표시돼요):
+```
+match /users/{uid}/jaeyunai/{doc} {
+  allow read, write: if request.auth != null && request.auth.uid == uid;
+}
+match /users/{uid}/jaeyunai_chunks/{doc} {
+  allow read, write: if request.auth != null && request.auth.uid == uid;
+}
+```
 
 ---
 
@@ -123,8 +161,10 @@ python3 tools/test_jaeyunai.py
 - 정적 검사: 파일 존재, HTML 구조·id, 아이콘 PNG 헤더, 매니페스트 JSON, 서비스워커 캐시 금지 규칙, 하드코딩 키 0건, localStorage 키 이름, CSS 브레이크포인트·팔레트·가로 넘침 방지 규칙
 - 문법: `core.js` · `app.js` · `sw.js` esprima + QuickJS 컴파일
 - QuickJS 실행: 제공사 메타, 요청 빌더(4개 제공사·온도 게이팅·비전 변환·첨부·멀티턴), 모델 목록 파서, 에러 파서, **SSE 디코더 4종**(청크 분할·CRLF·`[DONE]`·에러 이벤트·usage·thinking 스킵), **백업 키 제외/가져오기 무해화**, 세션 검색, 휴지통 30일 정리, **Markdown/XSS**(script·onerror·javascript: 링크·코드·수식 이스케이프), 유틸
-- 라이브 브라우저(Chromium): 1920px 데스크톱 / 320·360·390px 모바일 QA, 콘솔 오류 0, 가로 넘침 0, mock SSE 로 비교 모드 스트리밍 E2E 확인
+- 라이브 브라우저(Chromium): 1920px 데스크톱 / 320·360·390px 모바일 QA, 콘솔 오류 0, 가로 넘침 0, mock SSE 로 비교 모드 스트리밍 E2E 확인 + `⚙ API 설정` 의 `키 발급 ↗` 버튼·`☁ 동기화` 섹션·모델 선택창 왼쪽 아이콘 렌더링 확인
 
 ## ⚠️ 검증 범위(정직한 메모)
 
 개발/검증 환경에는 실제 유료 API 키가 없어 **실제 OpenAI·Claude·Gemini·OpenRouter 호출의 응답 품질·과금은 확인하지 못했어요.** 대신 실제 브라우저에서 `fetch` 목/합성 SSE 스트림으로 비교 모드·채팅 스트리밍 경로(요청 헤더·본문·카드 렌더링·중지·복사·계속하기)를 끝까지 검증했습니다. 키를 넣고 각 제공사의 `연결 테스트`로 실제 연결을 먼저 확인해 보세요.
+
+☁ 동기화도 **실제 Google 계정 로그인과 Firestore 왕복(읽기/쓰기/실시간 반영)은 사용자 본인 계정이 있어야 확인**할 수 있어 검증 환경에서는 끝까지 확인하지 못했습니다. 설정 코드 파싱·경로 격리·청크 분할/재조립·토글/로그아웃 키 삭제·OFF 업로드의 원격 키 보존·첫 연결 3-way 판단·병합 로직은 QuickJS 단위 테스트로, 화면 렌더(로그인 버튼·토글·고급 규칙 블록·사이드바 상태 행)는 라이브 브라우저로 확인했어요. 실제 로그인 시 Firestore 보안 규칙이 `users/{uid}/jaeyunai/...` 를 허용하는지 확인해 주세요(권한 오류가 나면 설정에 추가할 규칙이 그대로 표시돼요).

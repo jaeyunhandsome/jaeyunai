@@ -54,6 +54,10 @@
 
     <div class="sb-foot">
       <button id="trashBtn" class="sb-link" type="button" hidden>🗑 삭제한 대화 <span id="trashCount" class="count">0</span></button>
+      <button id="syncMiniBtn" class="sb-sync" type="button" aria-label="클라우드 동기화 상태 — 눌러서 설정 열기">
+        <span id="syncMiniDot" class="sb-sync-dot" aria-hidden="true"></span>
+        <span class="sb-sync-meta"><span id="syncMiniLabel" class="sb-sync-label">☁ 동기화</span><span id="syncMiniSub" class="sb-sync-sub">로그인 필요</span></span>
+      </button>
       <button id="settingsBtn" class="sb-settings" type="button">⚙ API 설정 <span id="keyStatusMini" class="key-mini">0/4</span></button>
     </div>
   </aside>
@@ -70,6 +74,7 @@
       </div>
       <div class="top-actions">
         <div id="chatModelWrap" class="model-select-wrap">
+          <span id="chatModelIcon" class="model-ic" aria-hidden="true"></span>
           <select id="chatModelSelect" class="model-select" aria-label="모델 선택"></select>
         </div>
         <button id="topNewBtn" class="btn ghost sm" type="button" aria-label="새 대화">＋ 새 대화</button>
@@ -154,6 +159,57 @@
       <p class="note">🔒 GitHub Pages는 공개 정적 호스팅입니다. API 키는 이 브라우저의 <code>localStorage</code>(<code>jai_keys_v1</code>)에만 저장되며, GitHub이나 다른 서버로 가지 않고 <b>선택한 AI 제공사로만 직접</b> 전송돼요. 공용 PC에서는 사용 후 키를 삭제하세요.</p>
 
       <div id="providerCards" class="provider-cards"></div>
+
+      <section class="settings-sec sync-sec" id="syncSection" aria-labelledby="syncTitle">
+        <h3 id="syncTitle">☁ 동기화 <span class="badge muted">Google 계정 · 실시간</span></h3>
+        <div class="sync-status-box">
+          <span id="syncStatusBadge" class="sync-badge off">로그인 필요</span>
+          <div class="sync-status-text">
+            <p id="syncStatusLabel" class="sync-status-label">Google 로그인으로 동기화 시작</p>
+            <p id="syncStatusSub" class="sync-status-sub">같은 Google 계정으로 폰·PC에서 로그인하면 대화·휴지통·설정이 실시간으로 동기화돼요.</p>
+          </div>
+        </div>
+        <div id="syncErrorBox" class="sync-error" hidden></div>
+        <div id="syncAuthBox" class="sync-auth-box"></div>
+        <div class="sync-key-toggle" id="syncIncludeKeyRow">
+          <div class="sync-key-toggle-text">
+            <span class="sync-key-toggle-label" id="syncIncludeKeyLabel">API 키도 같이 동기화</span>
+            <p class="hint sync-key-toggle-hint" id="syncIncludeKeyHint">켜 두면 한 기기에서 넣은 키가 로그인한 다른 기기에도 적용돼요. 로그아웃하면 이 기기에 저장된 키가 자동으로 지워져요.</p>
+          </div>
+          <button type="button" class="switch on" id="syncIncludeKeyToggle" role="switch" aria-checked="true" aria-labelledby="syncIncludeKeyLabel"><span class="switch-knob" aria-hidden="true"></span></button>
+        </div>
+        <div id="syncConflictBox" class="sync-conflict" hidden></div>
+        <p id="syncSizeWarn" class="hint sync-warn" hidden></p>
+        <p class="hint">같은 Google 계정으로 폰·PC에서 로그인하면 대화·휴지통·설정이 실시간으로 동기화돼요. 동기화 데이터는 내 계정(uid) 전용 경로(<code>users/{uid}/jaeyunai/state</code>, 청크 <code>users/{uid}/jaeyunai_chunks/c_0…</code>)에만 저장돼요.</p>
+        <details class="guide sync-advanced" id="syncAdvanced">
+          <summary>고급: 다른 Firebase 프로젝트로 바꾸기 · Firestore 규칙</summary>
+          <div class="guide-body sync-advanced-body">
+            <label class="field-label" for="syncConfigInput">Firebase 설정 붙여넣기</label>
+            <textarea id="syncConfigInput" class="text-input sync-cfg" rows="5" placeholder="const firebaseConfig = { ... }" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+            <p class="hint">Firebase 콘솔 → 프로젝트 설정 → 내 앱 → 웹 앱의 설정 코드를 통째로 붙여넣으면 <b>apiKey · authDomain · projectId · appId</b>를 자동으로 골라 저장해요.</p>
+            <p id="syncConfigState" class="hint">기본 연결: jaeyunstudy-df3d9 · jaeyunstudy-df3d9.firebaseapp.com</p>
+            <div class="sync-btn-row">
+              <button type="button" class="btn sm primary" id="syncConfigSave">설정 저장</button>
+              <button type="button" class="btn sm ghost" id="syncConfigReset">설정 초기화</button>
+            </div>
+            <p id="syncConfigMsg" class="hint" hidden></p>
+            <a class="key-issue" href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer">Firebase 콘솔 열기 ↗</a>
+            <p class="hint">설정 초기화를 누르면 이 기기에 저장한 Firebase 설정을 지우고 기본 연결(jaeyunstudy-df3d9)로 돌아가요.</p>
+            <hr class="sync-hr">
+            <div class="field-label">Firestore 보안 규칙 <span class="muted">(로그인한 본인만 읽고 쓰기)</span></div>
+            <p class="hint">Firebase 콘솔 → Firestore Database → 규칙에 붙여넣고 게시하세요. 기존 규칙이 <code>app</code> 경로만 허용한다면 아래 두 jaeyunai 경로 규칙을 추가해야 해요.</p>
+            <pre id="syncRulesBlock" class="sync-rules"><code></code></pre>
+            <div class="sync-btn-row">
+              <button type="button" class="btn sm" id="syncRulesCopy">규칙 복사</button>
+            </div>
+            <p class="hint">· <b>API 키도 같이 동기화</b> 스위치를 켰을 때만 키(<code>jai_keys_v1</code>)가 내 계정 경로로 업로드돼요. 끄면 이 기기 키는 그대로 두고 업로드에서만 빼며, 클라우드에 이미 있던 키는 지우지 않아요.</p>
+            <p class="hint">· <b>JSON 백업에는 스위치 상태와 관계없이 API 키가 절대 포함되지 않아요.</b></p>
+            <p class="hint">· 공용 PC에서는 사용 후 <b>로그아웃</b>하세요. 스위치가 켜진 상태로 로그아웃하면 이 기기의 API 키가 바로 지워지고, 클라우드 키는 그대로 남아 다시 로그인할 때 자동으로 복원돼요.</p>
+            <p class="hint">· 다른 Firebase 프로젝트를 붙일 때는 Authentication → Settings → 승인된 도메인에 <code>jaeyunhandsome.github.io</code>를 추가하고 Sign-in method에서 Google을 사용 설정하세요.</p>
+            <p class="hint">· 이 기기 화면 설정(사이드바 접기), 동기화 스위치(<code>jai_sync_include_key</code>), Firebase 설정·로그인 상태(<code>jai_fb_config</code> · <code>jai_sync_meta</code>)는 동기화하지 않아요.</p>
+          </div>
+        </details>
+      </section>
 
       <details class="guide">
         <summary>🔑 1분 발급 가이드</summary>

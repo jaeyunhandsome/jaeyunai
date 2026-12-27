@@ -1101,6 +1101,455 @@
     return m ? m[1] : '';
   }
 
+  /* ------------------------------------------------- 제공사 아이콘 · 키 발급 */
+  /* 플랫 단색 인라인 SVG — 그라데이션·글로우·그림자·반투명 없음. */
+  var PROVIDER_ICON_COLORS = {
+    openai: '#10b981',
+    gemini: '#60a5fa',
+    anthropic: '#f59e0b',
+    openrouter: '#2dd4bf'
+  };
+
+  function providerIconSvg(provider, size) {
+    var id = String(provider || '');
+    if (PROVIDER_IDS.indexOf(id) === -1) return '';
+    var s = Number(size) > 0 ? Number(size) : 16;
+    var head = '<svg class="prov-ic prov-ic-' + id + '" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="' + s + '" height="' + s + '" aria-hidden="true" focusable="false">';
+    var body = '';
+    if (id === 'openai') {
+      /* 기하 헥사곤 매듭 — 단색 #10b981 */
+      body = '<path d="M12 2.5 20.2 7.25v9.5L12 21.5 3.8 16.75v-9.5Z" fill="none" stroke="#10b981" stroke-width="1.8" stroke-linejoin="round"/>' +
+        '<path d="M12 2.5v7M20.2 7.25 14 10.75M20.2 16.75 14 13.25M12 21.5v-7M3.8 16.75 10 13.25M3.8 7.25 10 10.75" fill="none" stroke="#10b981" stroke-width="1.8" stroke-linecap="round"/>';
+    } else if (id === 'gemini') {
+      /* 4각 별 스파크 — 단색 #60a5fa */
+      body = '<path d="M12 1.8c.7 5.5 4.7 9.5 10.2 10.2-5.5.7-9.5 4.7-10.2 10.2-.7-5.5-4.7-9.5-10.2-10.2C7.3 11.3 11.3 7.3 12 1.8Z" fill="#60a5fa"/>';
+    } else if (id === 'anthropic') {
+      /* 플랫 선버스트 — 단색 #f59e0b */
+      body = '<circle cx="12" cy="12" r="3.3" fill="#f59e0b"/>' +
+        '<path d="M12 2.2v3.6M12 18.2v3.6M2.2 12h3.6M18.2 12h3.6M5.1 5.1l2.5 2.5M16.4 16.4l2.5 2.5M18.9 5.1l-2.5 2.5M7.6 16.4l-2.5 2.5" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>';
+    } else if (id === 'openrouter') {
+      /* 플랫 라우팅 분기 화살표 — 단색 #2dd4bf */
+      body = '<path d="M3.4 12h4.2c1.4 0 2.5.8 3.2 2l1.5 2.4c.8 1.3 1.9 2 3.4 2h2.2M3.4 12h4.2c1.4 0 2.5-.8 3.2-2l1.5-2.4c.8-1.3 1.9-2 3.4-2h2.2" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<path d="M18.4 3.2 21.6 6l-3.2 2.8M18.4 14.8 21.6 18l-3.2 2.8" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+    }
+    return head + body + '</svg>';
+  }
+
+  function keyLinks() {
+    return PROVIDER_IDS.map(function (p) {
+      var pr = PROVIDERS[p];
+      return { provider: p, url: pr.keyUrl, label: '키 발급 ↗' };
+    });
+  }
+
+  /* ===================================================== ☁ Firebase 동기화 (순수 로직)
+   *  - 기본 연결: jaeyunstudy-df3d9 (공개 클라이언트 설정 — 비밀 키 아님 · 접근 제어는 Firestore 규칙)
+   *  - 격리 경로: users/{uid}/jaeyunai/state (+ 청크 users/{uid}/jaeyunai_chunks/c_0..)
+   *     → jaeyunstudy 의 users/{uid}/app/state · sync_chunks 와 절대 겹치지 않는다.
+   *  - 청크: 약 400KB UTF-8 분할, 최대 20개, 매니페스트에 dataHash + 남는 꼬리 청크 정리
+   *  - API 키(jai_keys_v1)는 스위치(기본 ON)일 때만 동기화하며, OFF 업로드는 원격 키를 보존한다.
+   *  - JSON 백업(Backup.build)과는 완전히 분리 — 키는 백업 파일에 절대 넣지 않는다. */
+  var SYNC_STORE = {
+    CONFIG: 'jai_fb_config',
+    META: 'jai_sync_meta',
+    INCLUDE_KEY: 'jai_sync_include_key'
+  };
+  var FB_SDK_BASE = 'https://www.gstatic.com/firebasejs/11.10.0/';
+  var DEFAULT_FIREBASE_CONFIG = {
+    apiKey: 'AIzaSyCyurowCQBwoIdlawjzymwrLABssOiKJwE',
+    authDomain: 'jaeyunstudy-df3d9.firebaseapp.com',
+    projectId: 'jaeyunstudy-df3d9',
+    storageBucket: 'jaeyunstudy-df3d9.firebasestorage.app',
+    messagingSenderId: '9238635842',
+    appId: '1:9238635842:web:03064c5b696e635ce214db',
+    measurementId: 'G-KFDG6JQW47'
+  };
+  var FB_META_COLL = 'jaeyunai';
+  var FB_META_DOC = 'state';
+  var FB_CHUNK_COLL = 'jaeyunai_chunks';
+  var FB_CONFIG_REQUIRED = ['apiKey', 'authDomain', 'projectId', 'appId'];
+  var FB_CONFIG_ALLOWED = ['apiKey', 'authDomain', 'projectId', 'appId', 'storageBucket', 'messagingSenderId', 'measurementId', 'databaseURL'];
+  var SYNC_CHUNK_BYTES = 400 * 1024;
+  var SYNC_CHUNK_MAX = 20;
+  var SYNC_DEBOUNCE_MS = 1200;
+  var SYNC_SIZE_WARN = 900 * 1024;
+  var SYNC_RULES_TEXT = "rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /users/{uid}/{document=**} {\n      allow read, write: if request.auth != null && request.auth.uid == uid;\n    }\n  }\n}";
+  var SYNC_RULES_ADD_TEXT = "match /users/{uid}/jaeyunai/{doc} {\n  allow read, write: if request.auth != null && request.auth.uid == uid;\n}\nmatch /users/{uid}/jaeyunai_chunks/{doc} {\n  allow read, write: if request.auth != null && request.auth.uid == uid;\n}";
+
+  function metaDocPath(uid) { return ['users', String(uid === null || uid === undefined ? '' : uid), FB_META_COLL, FB_META_DOC]; }
+  function chunkDocPath(uid, i) { return ['users', String(uid === null || uid === undefined ? '' : uid), FB_CHUNK_COLL, 'c_' + (Number(i) || 0)]; }
+
+  function normalizeKeys(obj) {
+    var out = {};
+    if (!obj || typeof obj !== 'object') return out;
+    PROVIDER_IDS.forEach(function (p) {
+      var v = obj[p];
+      if (typeof v === 'string' && v.trim()) out[p] = v.trim();
+    });
+    return out;
+  }
+  function hasAnyKey(obj) {
+    if (!obj || typeof obj !== 'object') return false;
+    for (var i = 0; i < PROVIDER_IDS.length; i++) {
+      var v = obj[PROVIDER_IDS[i]];
+      if (typeof v === 'string' && v.trim()) return true;
+    }
+    return false;
+  }
+  /* 스위치 값은 원문 문자열 '1'/'0' — 없거나 '0'이 아니면 기본 ON */
+  function includeKeyFromRaw(raw) { return raw !== '0'; }
+
+  function isSyncedKey(k, includeKey) {
+    if (k === STORAGE.SESSIONS || k === STORAGE.SETTINGS || k === STORAGE.TRASH) return true;
+    if (k === STORAGE.KEYS) return !!includeKey;
+    return false;
+  }
+
+  function extractKeys(data) {
+    if (!data || typeof data !== 'object') return {};
+    var raw = data[STORAGE.KEYS];
+    if (typeof raw !== 'string' || !raw) return {};
+    try { return normalizeKeys(JSON.parse(raw)); } catch (e) { return {}; }
+  }
+
+  /* 클라우드로 올릴 데이터 묶음 (localStorage 키 → JSON 문자열). includeKey=false면 키 제외 */
+  function collectData(local, includeKey) {
+    local = local || {};
+    var data = {};
+    data[STORAGE.SESSIONS] = JSON.stringify(Array.isArray(local.sessions) ? local.sessions : []);
+    data[STORAGE.SETTINGS] = JSON.stringify(local.settings || {});
+    data[STORAGE.TRASH] = JSON.stringify(Array.isArray(local.trash) ? local.trash : []);
+    if (includeKey) {
+      var k = normalizeKeys(local.keys);
+      if (hasAnyKey(k)) data[STORAGE.KEYS] = JSON.stringify(k);
+    }
+    return data;
+  }
+
+  /* 업로드 직전 원격 키 보존 규칙
+   *  - 스위치 OFF: 이 기기의 키는 절대 올리지 않고, 클라우드에 이미 있던 키는 그대로 유지(지우지 않음)
+   *  - 스위치 ON + 로컬 키 없음 + keyClearPending 아님: 원격 키 보존(빈 업로드로 원격 키가 지워지지 않게)
+   *  - 스위치 ON + keyClearPending(사용자가 키를 모두 삭제): 보존하지 않아 클라우드 키도 지운다 */
+  function prepareUpload(local, remoteKeys, includeKey, keyClearPending) {
+    var data = collectData(local, includeKey);
+    var rk = normalizeKeys(remoteKeys);
+    if (!hasAnyKey(rk)) return data;
+    if (!includeKey) {
+      data[STORAGE.KEYS] = JSON.stringify(rk);
+      return data;
+    }
+    if (!data[STORAGE.KEYS] && !keyClearPending) data[STORAGE.KEYS] = JSON.stringify(rk);
+    return data;
+  }
+
+  /* 로그아웃 시 이 기기의 API 키를 지울지 — 스위치 ON + 로컬 키 있음이면 지운다(클라우드 키는 그대로) */
+  function shouldClearLocalKeyOnSignOut(includeKey, localKeys) {
+    return !!includeKey && hasAnyKey(localKeys);
+  }
+  function logoutToastText(cleared) {
+    return cleared ? '로그아웃했어요. 이 기기에 저장된 API 키도 함께 지웠어요.' : '로그아웃했어요';
+  }
+
+  function settingsHasContent(st) {
+    if (!st || typeof st !== 'object') return false;
+    if (String(st.systemPrompt || '').trim()) return true;
+    if (Math.abs((Number(st.temperature) || 0.7) - 0.7) > 0.001) return true;
+    if (st.customModels && typeof st.customModels === 'object') {
+      for (var c in st.customModels) if (Object.prototype.hasOwnProperty.call(st.customModels, c) && st.customModels[c]) return true;
+    }
+    if (st.modelLists && typeof st.modelLists === 'object') {
+      for (var m in st.modelLists) if (Object.prototype.hasOwnProperty.call(st.modelLists, m) && st.modelLists[m] && st.modelLists[m].length) return true;
+    }
+    return false;
+  }
+
+  function localStats(input) {
+    input = input || {};
+    var sessions = Array.isArray(input.sessions) ? input.sessions.length : 0;
+    var trash = Array.isArray(input.trash) ? input.trash.length : 0;
+    var k = normalizeKeys(input.keys);
+    var kc = 0;
+    PROVIDER_IDS.forEach(function (p) { if (k[p]) kc++; });
+    var hs = settingsHasContent(input.settings);
+    return { sessions: sessions, trash: trash, keys: kc, hasSettings: hs, hasData: sessions > 0 || trash > 0 || kc > 0 || hs };
+  }
+
+  function parseDataJson(data, key) {
+    if (!data || typeof data !== 'object' || typeof data[key] !== 'string') return null;
+    try { return JSON.parse(data[key]); } catch (e) { return null; }
+  }
+
+  function cloudStats(data) {
+    var s = parseDataJson(data, STORAGE.SESSIONS);
+    var t = parseDataJson(data, STORAGE.TRASH);
+    var st = parseDataJson(data, STORAGE.SETTINGS);
+    var sessions = Array.isArray(s) ? s.length : 0;
+    var trash = Array.isArray(t) ? t.length : 0;
+    var k = extractKeys(data);
+    var kc = 0;
+    PROVIDER_IDS.forEach(function (p) { if (k[p]) kc++; });
+    var hs = settingsHasContent(st);
+    return { sessions: sessions, trash: trash, keys: kc, hasSettings: hs, hasData: sessions > 0 || trash > 0 || kc > 0 || hs };
+  }
+
+  /* 첫 스냅샷에서 할 일 결정
+   *  - 클라우드 비어 있음: 이 기기에 데이터가 있으면 올리고(push), 없으면 가만히(idle)
+   *  - 이미 이 uid와 맞춘 적 있음(hasMeta)이고 이 기기가 바뀌지 않음: 시각 비교(같으면 유휴, 원격이 새로우면 pull, 내가 새로우면 push)
+   *  - 메타 없음 + 이 기기 비어 있음: 클라우드 받기(pull)
+   *  - 양쪽 모두 비어 있지 않은 데이터: 사용자에게 3가지 선택(conflict) */
+  function decideInitialSync(st) {
+    st = st || {};
+    var cloudHas = !!st.cloudValid && !!st.cloudHasData;
+    if (!cloudHas) return st.localHasData ? 'push' : 'idle';
+    if (st.hasMeta && !st.localDirty) {
+      var ct = Number(st.cloudUpdatedAt) || 0;
+      var lt = Number(st.localUpdatedAt) || 0;
+      if (ct === lt) return (st.includeKey && !st.localHasKey && st.remoteHasKey) ? 'adopt-key' : 'idle';
+      if (ct > lt) return 'pull';
+      return 'push';
+    }
+    if (!st.localDirty) return 'pull';
+    return 'conflict';
+  }
+
+  function mergeTrash(localTrash, remoteTrash) {
+    var out = [];
+    var idx = {};
+    function add(it) {
+      if (!it || !it.session || !it.session.id) return;
+      var id = it.session.id;
+      if (Object.prototype.hasOwnProperty.call(idx, id)) {
+        var cur = out[idx[id]];
+        if ((Number(it.deletedAt) || 0) > (Number(cur.deletedAt) || 0)) out[idx[id]] = it;
+        return;
+      }
+      idx[id] = out.length;
+      out.push(it);
+    }
+    (Array.isArray(localTrash) ? localTrash : []).forEach(add);
+    (Array.isArray(remoteTrash) ? remoteTrash : []).forEach(add);
+    out.sort(function (a, b) { return (Number(b.deletedAt) || 0) - (Number(a.deletedAt) || 0); });
+    return out;
+  }
+
+  function mergeSettings(localRaw, remoteRaw) {
+    var local = normalizeSettings(localRaw || {});
+    var remote = normalizeSettings(remoteRaw || {});
+    if (!String(local.systemPrompt || '').trim() && String(remote.systemPrompt || '').trim()) local.systemPrompt = remote.systemPrompt;
+    PROVIDER_IDS.forEach(function (p) {
+      if (!local.customModels[p] && remote.customModels[p]) local.customModels[p] = remote.customModels[p];
+      if ((!local.modelLists[p] || !local.modelLists[p].length) && remote.modelLists[p] && remote.modelLists[p].length) local.modelLists[p] = remote.modelLists[p];
+    });
+    return local;
+  }
+
+  /* 병합하기: 세션은 id별 최신, 휴지통은 합집합(최신 deletedAt), 설정은 빈 항목만 원격으로 채움, 키는 로컬 우선 + 없는 것만 원격 */
+  function mergeCloudData(local, cloudData) {
+    local = local || {};
+    var rs = parseDataJson(cloudData, STORAGE.SESSIONS);
+    if (!Array.isArray(rs)) rs = [];
+    var rt = parseDataJson(cloudData, STORAGE.TRASH);
+    if (!Array.isArray(rt)) rt = [];
+    var rsClean = [];
+    rs.forEach(function (s) { var c = cleanSession(s); if (c) rsClean.push(c); });
+    var rtClean = [];
+    rt.forEach(function (it) {
+      var c = it && it.session ? cleanSession(it.session) : null;
+      if (c) rtClean.push({ session: c, deletedAt: Number(it.deletedAt) || 0 });
+    });
+    var m = mergeSessions(local.sessions, rsClean);
+    var tk = mergeTrash(local.trash, rtClean);
+    var settings = mergeSettings(local.settings, parseDataJson(cloudData, STORAGE.SETTINGS));
+    var keys = normalizeKeys(local.keys);
+    var rk = extractKeys(cloudData);
+    PROVIDER_IDS.forEach(function (p) { if (!keys[p] && rk[p]) keys[p] = rk[p]; });
+    return { sessions: m.sessions, trash: tk, settings: settings, keys: keys };
+  }
+
+  /* ----- 설정 코드 파싱 ----- */
+  function defaultConfig() {
+    var out = {};
+    for (var i = 0; i < FB_CONFIG_ALLOWED.length; i++) {
+      var k = FB_CONFIG_ALLOWED[i];
+      if (DEFAULT_FIREBASE_CONFIG[k]) out[k] = String(DEFAULT_FIREBASE_CONFIG[k]);
+    }
+    return out;
+  }
+  function isDefaultConfig(cfg) {
+    if (!cfg) return false;
+    var d = defaultConfig();
+    return String(cfg.projectId) === String(d.projectId) && String(cfg.apiKey) === String(d.apiKey) && String(cfg.appId) === String(d.appId);
+  }
+  function parseConfig(text) {
+    var raw = String(text === null || text === undefined ? '' : text);
+    if (!raw.trim()) return { ok: false, error: 'Firebase 설정 코드를 붙여넣어 주세요.', config: null, missing: FB_CONFIG_REQUIRED.slice() };
+    var cfg = {};
+    for (var i = 0; i < FB_CONFIG_ALLOWED.length; i++) {
+      var k = FB_CONFIG_ALLOWED[i];
+      var re = new RegExp('(?:^|[^A-Za-z0-9_])["\']?' + k + '["\']?\\s*[:=]\\s*(["\'])([^"\'\\r\\n]*)\\1');
+      var m = raw.match(re);
+      if (m && m[2]) cfg[k] = String(m[2]).trim();
+    }
+    var missing = [];
+    for (var j = 0; j < FB_CONFIG_REQUIRED.length; j++) {
+      if (!cfg[FB_CONFIG_REQUIRED[j]]) missing.push(FB_CONFIG_REQUIRED[j]);
+    }
+    if (missing.length) {
+      return { ok: false, error: 'Firebase 설정에서 ' + missing.join(', ') + ' 값을 찾지 못했어요. 콘솔의 설정 코드를 통째로 붙여넣어 주세요.', config: null, missing: missing };
+    }
+    if (!/^AIza[0-9A-Za-z_\-]{8,}$/.test(cfg.apiKey)) {
+      return { ok: false, error: 'apiKey 형식이 올바르지 않아요. Firebase 콘솔 웹 앱의 설정 코드를 다시 복사해 붙여넣어 주세요.', config: null, missing: [] };
+    }
+    if (!/^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(cfg.authDomain)) {
+      return { ok: false, error: 'authDomain 형식이 올바르지 않아요 (예: 내프로젝트.firebaseapp.com).', config: null, missing: [] };
+    }
+    if (!/^[A-Za-z0-9][A-Za-z0-9-]{1,49}$/.test(cfg.projectId)) {
+      return { ok: false, error: 'projectId 형식이 올바르지 않아요 (예: my-study-app-1234).', config: null, missing: [] };
+    }
+    if (!/^[^\s:]+:[^\s:]+:[^\s:]+:[^\s:]+$/.test(cfg.appId)) {
+      return { ok: false, error: 'appId 형식이 올바르지 않아요. Firebase 콘솔 웹 앱의 설정 코드를 다시 복사해 붙여넣어 주세요.', config: null, missing: [] };
+    }
+    var out = {};
+    for (var a = 0; a < FB_CONFIG_ALLOWED.length; a++) { var ak = FB_CONFIG_ALLOWED[a]; if (cfg[ak]) out[ak] = cfg[ak]; }
+    return { ok: true, error: '', config: out, missing: [] };
+  }
+
+  /* ----- 크기 · 해시 · 청크 ----- */
+  function syncHash(str) {
+    str = String(str);
+    var h = 0x811c9dc5;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+    }
+    return ('0000000' + h.toString(16)).slice(-8) + ':' + str.length;
+  }
+  function utf8Bytes(s) {
+    s = String(s);
+    var n = 0;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      if (c < 0x80) n += 1;
+      else if (c < 0x800) n += 2;
+      else if (c >= 0xD800 && c <= 0xDBFF) { n += 4; i++; }
+      else n += 3;
+    }
+    return n;
+  }
+  function splitUtf8Chunks(str, maxBytes) {
+    str = String(str === null || str === undefined ? '' : str);
+    maxBytes = Number(maxBytes) > 0 ? Number(maxBytes) : SYNC_CHUNK_BYTES;
+    var out = [];
+    var start = 0, bytes = 0, i = 0, n = str.length;
+    while (i < n) {
+      var c = str.charCodeAt(i);
+      var w;
+      if (c < 0x80) w = 1;
+      else if (c < 0x800) w = 2;
+      else if (c >= 0xD800 && c <= 0xDBFF && i + 1 < n && str.charCodeAt(i + 1) >= 0xDC00 && str.charCodeAt(i + 1) <= 0xDFFF) w = 4;
+      else w = 3;
+      if (bytes + w > maxBytes && i > start) {
+        out.push(str.slice(start, i));
+        start = i;
+        bytes = 0;
+      }
+      bytes += w;
+      i += (w === 4) ? 2 : 1;
+    }
+    if (start < n || !out.length) out.push(str.slice(start));
+    return out;
+  }
+  function isChunkManifest(cloud) {
+    if (!cloud || typeof cloud !== 'object') return false;
+    if (cloud.chunked !== true && !(Number(cloud.schema) >= 3)) return false;
+    return !cloud.data;
+  }
+  function buildChunkManifest(meta) {
+    meta = meta || {};
+    return {
+      schema: 3,
+      updatedAt: Number(meta.updatedAt) || 0,
+      deviceLabel: String(meta.deviceLabel || ''),
+      chunked: true,
+      chunkCount: Number(meta.chunkCount) || 0,
+      totalBytes: Number(meta.totalBytes) || 0,
+      dataHash: String(meta.dataHash || '')
+    };
+  }
+  /* 클라우드 문서(단일 또는 청크 매니페스트) + 청크 문서 배열 → 데이터 객체
+   * chunkDocs[i] = { exists?:bool, index, count, data } | null */
+  function reassembleChunks(cloud, chunkDocs) {
+    if (!cloud || typeof cloud !== 'object') return { ok: false, error: 'bad-cloud' };
+    if (!isChunkManifest(cloud)) {
+      var d = (cloud.data && typeof cloud.data === 'object' && Object.prototype.toString.call(cloud.data) !== '[object Array]') ? cloud.data : null;
+      return d ? { ok: true, data: d } : { ok: false, error: 'bad-cloud' };
+    }
+    var n = Number(cloud.chunkCount) || 0;
+    if (!isFinite(n) || n < 1 || n > SYNC_CHUNK_MAX || n !== Math.floor(n)) return { ok: false, error: 'bad-chunk-count' };
+    if (!Array.isArray(chunkDocs) || chunkDocs.length !== n) return { ok: false, error: 'missing-chunk' };
+    var parts = [];
+    for (var i = 0; i < n; i++) {
+      var cd = chunkDocs[i];
+      if (!cd || cd.exists === false) return { ok: false, error: 'missing-chunk' };
+      if (typeof cd.data !== 'string') return { ok: false, error: 'bad-chunk' };
+      if (cd.index !== undefined && Number(cd.index) !== i) return { ok: false, error: 'chunk-order' };
+      parts.push(cd.data);
+    }
+    var full = parts.join('');
+    if (cloud.dataHash && syncHash(full) !== String(cloud.dataHash)) return { ok: false, error: 'hash-mismatch' };
+    var parsed = null;
+    try { parsed = JSON.parse(full); } catch (e) { parsed = null; }
+    if (!parsed || typeof parsed !== 'object' || Object.prototype.toString.call(parsed) === '[object Array]') return { ok: false, error: 'bad-json' };
+    return { ok: true, data: parsed };
+  }
+  function chunkErrText(res) {
+    var e = String((res && res.error) || '');
+    if (e === 'missing-chunk' || e === 'bad-chunk' || e === 'chunk-order') return '클라우드의 분할 청크를 찾지 못했어요. 잠시 후 다시 시도해 주세요.';
+    if (e === 'hash-mismatch') return '클라우드의 분할 데이터가 서로 맞지 않아요(전송 중 변경됨). 잠시 후 다시 시도해 주세요.';
+    if (e === 'bad-chunk-count' || e === 'bad-json' || e === 'bad-cloud') return '클라우드의 분할 데이터 형식이 올바르지 않아 받지 않았어요.';
+    if (e === 'no-getdoc') return '이 브라우저에서는 분할 데이터를 읽을 수 없어요. 최신 Chrome·Edge·Safari·Firefox에서 열어 주세요.';
+    return '클라우드의 분할 데이터를 불러오지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.';
+  }
+
+  function deviceLabel(ua) {
+    ua = String(ua || '');
+    var os = '기기';
+    if (/Android/i.test(ua)) os = 'Android';
+    else if (/iPhone|iPad|iPod/i.test(ua)) os = 'iPhone';
+    else if (/Windows/i.test(ua)) os = 'Windows PC';
+    else if (/Mac OS X|Macintosh/i.test(ua)) os = 'Mac';
+    else if (/Linux/i.test(ua)) os = 'Linux PC';
+    var br = '';
+    if (/Edg\//.test(ua)) br = 'Edge';
+    else if (/Chrome\//.test(ua) && !/CriOS/.test(ua)) br = 'Chrome';
+    else if (/Firefox\//.test(ua)) br = 'Firefox';
+    else if (/Safari\//.test(ua)) br = 'Safari';
+    return br ? (os + ' · ' + br) : os;
+  }
+
+  function isPermissionError(err) {
+    var both = String((err && err.code) || '') + ' ' + String((err && err.message) || (typeof err === 'string' ? err : ''));
+    return /permission-denied|insufficient-permission/i.test(both);
+  }
+  function errText(err) {
+    var code = '';
+    var msg = '';
+    if (err) {
+      if (err.code) code = String(err.code);
+      if (err.message) msg = String(err.message);
+      if (!code && !msg) msg = String(err);
+    }
+    var both = code + ' ' + msg;
+    if (/permission-denied|insufficient-permission/i.test(both)) return 'Firestore 권한이 없어요 (permission-denied). Firebase 콘솔 → Firestore Database → 규칙에 아래 규칙을 추가하고 게시해 주세요. 기존 규칙이 users/{uid}/app 경로만 허용하면 jaeyunai 경로가 막혀요.';
+    if (/unauthenticated/i.test(both)) return '로그인이 만료됐어요. Google 로그인을 다시 눌러 주세요.';
+    if (/unauthorized-domain/i.test(both)) return '이 도메인이 승인되지 않았어요. Firebase 콘솔 → Authentication → Settings → 승인된 도메인에 jaeyunhandsome.github.io를 추가해 주세요.';
+    if (/operation-not-allowed|configuration-not-found/i.test(both)) return 'Google 로그인이 Firebase Authentication에서 아직 사용 설정되지 않았어요. Firebase 콘솔 → Authentication → Sign-in method에서 Google을 사용 설정해 주세요.';
+    if (/api-key-not-valid|invalid-api-key/i.test(both)) return 'Firebase apiKey가 올바르지 않아요. Firebase 설정 코드를 다시 복사해 붙여넣어 주세요.';
+    if (/network|offline|unavailable|failed to fetch/i.test(both)) return '네트워크에 연결하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.';
+    if (/popup-closed/i.test(both)) return '로그인 팝업이 닫혔어요. 다시 Google 로그인을 눌러 주세요.';
+    return msg || '동기화 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.';
+  }
+
   /* ------------------------------------------------------------ export */
   root.JAI = {
     STORAGE: STORAGE,
@@ -1141,6 +1590,53 @@
     keyMask: keyMask,
     hostOf: hostOf,
     clamp: clamp,
-    clone: clone
+    clone: clone,
+    PROVIDER_ICON_COLORS: PROVIDER_ICON_COLORS,
+    providerIconSvg: providerIconSvg,
+    keyLinks: keyLinks,
+    Sync: {
+      STORE: SYNC_STORE,
+      DEFAULT_FIREBASE_CONFIG: DEFAULT_FIREBASE_CONFIG,
+      FB_SDK_BASE: FB_SDK_BASE,
+      META_COLL: FB_META_COLL,
+      META_DOC: FB_META_DOC,
+      CHUNK_COLL: FB_CHUNK_COLL,
+      CHUNK_BYTES: SYNC_CHUNK_BYTES,
+      CHUNK_MAX: SYNC_CHUNK_MAX,
+      DEBOUNCE_MS: SYNC_DEBOUNCE_MS,
+      SIZE_WARN: SYNC_SIZE_WARN,
+      RULES_TEXT: SYNC_RULES_TEXT,
+      RULES_ADD_TEXT: SYNC_RULES_ADD_TEXT,
+      metaDocPath: metaDocPath,
+      chunkDocPath: chunkDocPath,
+      defaultConfig: defaultConfig,
+      parseConfig: parseConfig,
+      isDefaultConfig: isDefaultConfig,
+      normalizeKeys: normalizeKeys,
+      hasAnyKey: hasAnyKey,
+      extractKeys: extractKeys,
+      includeKeyFromRaw: includeKeyFromRaw,
+      isSyncedKey: isSyncedKey,
+      collect: collectData,
+      prepareUpload: prepareUpload,
+      shouldClearLocalKeyOnSignOut: shouldClearLocalKeyOnSignOut,
+      logoutToastText: logoutToastText,
+      localStats: localStats,
+      cloudStats: cloudStats,
+      decideInitial: decideInitialSync,
+      mergeTrash: mergeTrash,
+      mergeSettings: mergeSettings,
+      mergeCloudData: mergeCloudData,
+      hash: syncHash,
+      utf8Bytes: utf8Bytes,
+      splitUtf8Chunks: splitUtf8Chunks,
+      isChunkManifest: isChunkManifest,
+      buildChunkManifest: buildChunkManifest,
+      reassembleChunks: reassembleChunks,
+      chunkErrText: chunkErrText,
+      deviceLabel: deviceLabel,
+      isPermissionError: isPermissionError,
+      errText: errText
+    }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

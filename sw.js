@@ -1,6 +1,7 @@
 /* JaeyunAI sw.js — network-first 정적 앱 셸 캐시.
- * AI API(OpenRouter · OpenAI · Gemini · Anthropic) 요청과 POST·외부 출처 요청은 절대 가로채거나 캐시하지 않는다. */
-const CACHE = 'jaeyunai-v2';
+ * AI API(OpenRouter · OpenAI · Gemini · Anthropic) 요청과 POST·외부 출처 요청은 절대 가로채거나 캐시하지 않는다.
+ * Firebase Auth / Firestore 요청(googleapis.com · gstatic.com · identitytoolkit)도 절대 가로채거나 캐시하지 않는다. */
+const CACHE = 'jaeyunai-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -21,6 +22,19 @@ const AI_HOSTS = [
   'generativelanguage.googleapis.com',
   'api.anthropic.com'
 ];
+/* Firebase Auth(SDK 로드·로그인 팝업·리다이렉트)와 Firestore 실시간 동기화는 캐시하지 않는다. */
+const FIREBASE_HOSTS = [
+  'www.gstatic.com',
+  'firestore.googleapis.com',
+  'identitytoolkit.googleapis.com',
+  'securetoken.googleapis.com',
+  'jaeyunstudy-df3d9.firebaseapp.com',
+  'firebaselogging-pa.googleapis.com'
+];
+function isFirebaseUrl(url) {
+  if (FIREBASE_HOSTS.indexOf(url.hostname) !== -1) return true;
+  return /(^|\.)(googleapis\.com|gstatic\.com|firebaseapp\.com)$/i.test(url.hostname) && /firebase|firestore|identitytoolkit|securetoken/i.test(url.hostname);
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -48,6 +62,7 @@ self.addEventListener('fetch', (event) => {
   /* 외부 출처(AI API·KaTeX CDN)는 절대 가로채지 않는다 → 캐시도 안 됨. */
   if (url.origin !== self.location.origin) return;
   if (AI_HOSTS.indexOf(url.hostname) !== -1) return;
+  if (isFirebaseUrl(url)) return;
   event.respondWith(networkFirst(req));
 });
 
