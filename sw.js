@@ -1,6 +1,6 @@
 /* JaeyunAI sw.js — network-first 정적 앱 셸 캐시.
  * AI API(OpenRouter · OpenAI · Gemini · Anthropic) 요청과 POST·외부 출처 요청은 절대 가로채거나 캐시하지 않는다. */
-const CACHE = 'jaeyunai-v1';
+const CACHE = 'jaeyunai-v2';
 const ASSETS = [
   './',
   './index.html',
