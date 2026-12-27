@@ -23,6 +23,8 @@
   var TRASH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
   var MAX_COMPARE = 4;
   var MIN_COMPARE = 2;
+  var SYNTH_MAX_ANSWER_CHARS = 12000;
+  var SYNTH_SECTIONS = ['### 공통 핵심', '### 모델별 장단점 · 엇갈린 지점', '### 최선의 최종 답변'];
   var ANTHROPIC_VERSION = '2026-10-21';
   var ANTHROPIC_MAX_TOKENS = 16384;
 
@@ -154,7 +156,8 @@
       },
       customModels: {},
       modelLists: {},
-      cmpSelection: []
+      cmpSelection: [],
+      synthesisJudge: null
     };
   }
 
@@ -209,6 +212,12 @@
         sel.push({ provider: s.provider, model: s.model.slice(0, 200) });
       }
       out.cmpSelection = sel;
+    }
+    if (raw.synthesisJudge && typeof raw.synthesisJudge === 'object') {
+      var sj = raw.synthesisJudge;
+      if (PROVIDER_IDS.indexOf(sj.provider) !== -1 && typeof sj.model === 'string' && sj.model.trim()) {
+        out.synthesisJudge = { provider: sj.provider, model: sj.model.trim().slice(0, 200) };
+      }
     }
     return out;
   }
@@ -982,7 +991,8 @@
         systemPrompt: st.systemPrompt,
         temperature: st.temperature,
         models: st.models,
-        customModels: st.customModels
+        customModels: st.customModels,
+        synthesisJudge: st.synthesisJudge || null
       },
       sessions: sessions,
       trash: trash
@@ -1060,6 +1070,7 @@
       s.rounds.forEach(function (r) {
         parts.push(r.prompt || '');
         if (Array.isArray(r.results)) r.results.forEach(function (res) { parts.push(res.model || '', res.text || ''); });
+        if (r.synthesis && typeof r.synthesis === 'object') parts.push(r.synthesis.model || '', r.synthesis.text || '');
       });
     }
     return parts.join('\n').toLowerCase();
@@ -1339,6 +1350,175 @@
       groups.push({ provider: p, rows: rows });
     });
     return splitFreePaid(groups);
+  }
+
+  /* ================================================== ✨ 답변 합성(심사·합성 모드)
+   * 비교 턴의 완료된 답변(2개 이상)을 한 모델(심사 모델)에게 보내 좋은 점은 남기고
+   * 오류·군더더기는 버린 하나의 최선의 답변으로 합성한다. 모두 순수 로직(QuickJS 테스트 가능). */
+
+  /* 제공사 표시 이름 — 합성 프롬프트 라벨용 */
+  function providerLabel(provider) {
+    var pr = PROVIDERS[provider];
+    return pr ? pr.label : String(provider == null ? '' : provider);
+  }
+
+  /* 합성 라벨: "[모델명 · 제공사]" */
+  function synthesisLabel(res) {
+    var model = res && res.model != null ? String(res.model) : '';
+    var prov = res && res.provider != null ? providerLabel(res.provider) : '';
+    return '[' + model + ' · ' + prov + ']';
+  }
+
+  /* 비교 결과 중 '완료 + 내용 있음'만 합성 후보로 (순서 유지) */
+  function synthesisCandidates(results) {
+    var out = [];
+    (Array.isArray(results) ? results : []).forEach(function (res) {
+      if (!res || typeof res !== 'object') return;
+      var text = typeof res.text === 'string' ? res.text : '';
+      if (!text.trim()) return;
+      if (res.status && res.status !== 'done') return;
+      out.push(res);
+    });
+    return out;
+  }
+
+  /* 너무 긴 답변은 앞 75% + 중간 생략 표시 + 뒤 25% 로 다듬어 자른다 */
+  function truncateAnswer(text, maxChars) {
+    var s = String(text == null ? '' : text);
+    var max = Number(maxChars) > 0 ? Math.floor(Number(maxChars)) : SYNTH_MAX_ANSWER_CHARS;
+    if (s.length <= max) return { text: s, truncated: false, originalLength: s.length };
+    var head = Math.floor(max * 0.75);
+    var tail = Math.max(0, max - head);
+    var omitted = s.length - head - tail;
+    var cut = s.slice(0, head) + '\n…(중간 ' + omitted + '자 생략 — 답변이 너무 길어 앞뒤만 포함)…\n' + (tail ? s.slice(s.length - tail) : '');
+    return { text: cut, truncated: true, originalLength: s.length };
+  }
+
+  /* 합성 프롬프트 — 원래 질문 + 모델별 답변([모델명 · 제공사]) + 정확히 세 제목의 출력 형식.
+   * 완료된 답변이 2개 미만이면 null (합성 불가 가드). */
+  function buildSynthesisPrompt(question, completedAnswers, opts) {
+    var options = opts && typeof opts === 'object' ? opts : {};
+    var cands = synthesisCandidates(completedAnswers);
+    if (cands.length < MIN_COMPARE) return null;
+    var maxChars = Number(options.maxChars) > 0 ? Math.floor(Number(options.maxChars)) : SYNTH_MAX_ANSWER_CHARS;
+    var q = String(question == null ? '' : question).trim();
+    if (!q) q = '(질문 없음)';
+    var lines = [];
+    lines.push('너는 여러 AI 모델의 답변을 비교·심사해 하나의 최선의 답변으로 합성하는 편집자다.');
+    lines.push('아래 [원래 질문]과 모델별 답변을 읽고, 각 답변의 좋은 점은 모두 남기고 틀린 내용·군더더기·중복은 과감히 버려서 하나의 최선의 답변을 작성해라.');
+    lines.push('');
+    lines.push('규칙:');
+    lines.push('- 답변마다 정확한 부분, 빠진 부분, 군더더기, 서로 엇갈리거나 틀렸을 수 있는 부분을 구분해 평가한다.');
+    lines.push('- 모델의 이름값에 기대지 말고 오직 내용의 정확성과 유용성만으로 판단한다.');
+    lines.push('- 사실이 엇갈리면 어느 쪽이 더 근거 있는지 밝히고, 불확실하면 솔직히 표시한다.');
+    lines.push('- 최종 답변은 사용자의 질문에 바로 답하는 자연스러운 한국어(질문이 다른 언어면 그 언어)로 쓴다.');
+    lines.push('- 마크다운을 쓰되, 아래 세 제목을 정확히 그대로(### 포함) 순서대로 출력한다: ' + SYNTH_SECTIONS.join(' / '));
+    lines.push('');
+    lines.push('## 원래 질문');
+    lines.push(q);
+    lines.push('');
+    lines.push('## 모델별 답변 (총 ' + cands.length + '개)');
+    cands.forEach(function (res, i) {
+      var tr = truncateAnswer(res.text, maxChars);
+      lines.push('');
+      lines.push('### 답변 ' + (i + 1) + ' — ' + synthesisLabel(res));
+      lines.push(tr.text);
+      if (tr.truncated) lines.push('(원래 ' + tr.originalLength + '자 중 앞뒤만 포함)');
+    });
+    lines.push('');
+    lines.push('## 출력 형식 (정확히 이 세 제목을 이 순서대로)');
+    lines.push(SYNTH_SECTIONS[0]);
+    lines.push('- 모든 모델이 일치하게 맞힌 핵심을 간결한 불릿으로 정리한다.');
+    lines.push('');
+    lines.push(SYNTH_SECTIONS[1]);
+    lines.push('- **' + synthesisLabel(cands[0]) + '** — 장점: … / 빠진 점·군더더기: … / 엇갈린 지점·오류 가능성: … (모델마다 한 항목씩)');
+    lines.push('- 모델끼리 서로 다른 주장을 하거나 틀렸을 수 있는 지점을 별도로 짚는다.');
+    lines.push('');
+    lines.push(SYNTH_SECTIONS[2]);
+    lines.push('- 위 분석을 반영해 모든 모델의 강점은 살리고 오류·중복은 제거한, 질문에 대한 완성된 최선의 답변 하나를 쓴다. 이 절 안에는 분석이나 메타 설명을 섞지 않는다.');
+    return lines.join('\n');
+  }
+
+  /* 합성 결과에서 '### 최선의 최종 답변' 절만 꺼낸다 (없으면 전체). 이어서 채팅할 문맥으로 사용. */
+  function extractFinalAnswer(text) {
+    var s = String(text == null ? '' : text);
+    var head = SYNTH_SECTIONS[2];
+    var idx = s.lastIndexOf(head);
+    if (idx === -1) return s.trim();
+    var rest = s.slice(idx + head.length);
+    var m = /\n#{1,3}\s/.exec(rest);
+    if (m) rest = rest.slice(0, m.index);
+    var out = rest.replace(/^[ \t]*[:\-–—]*[ \t]*\r?\n?/, '').trim();
+    return out || s.trim();
+  }
+
+  /* 기본 심사 모델 — 돈이 들지 않는 '무료' 설정 모델을 우선 고른다.
+   *  1) Gemini 직접(무료 티어) → 설정 모델(기본 gemini-3.5-flash-lite)
+   *  2) OpenRouter → 설정 모델이 무료면 그대로, 아니면 openrouter/free
+   *  3) 그 밖 → 설정된 제공사 중 무료 모델(첫 번째) → 없으면 첫 설정 제공사의 기본 모델 */
+  function defaultJudgeModel(configured, settings) {
+    var st = settings || defaultSettings();
+    var cfg = Array.isArray(configured) ? configured : [];
+    function has(p) { return cfg.indexOf(p) !== -1; }
+    function modelFor(p) {
+      return (st.models && st.models[p]) || (PROVIDERS[p] ? PROVIDERS[p].defaultModel : '');
+    }
+    if (has('gemini')) {
+      var gm = modelFor('gemini');
+      if (gm && isFreeModel('gemini', gm)) return { provider: 'gemini', model: gm };
+      return { provider: 'gemini', model: 'gemini-3.5-flash-lite' };
+    }
+    if (has('openrouter')) {
+      var om = modelFor('openrouter');
+      if (om && isFreeModel('openrouter', om)) return { provider: 'openrouter', model: om };
+      return { provider: 'openrouter', model: 'openrouter/free' };
+    }
+    for (var i = 0; i < cfg.length; i++) {
+      var p = cfg[i];
+      if (PROVIDER_IDS.indexOf(p) === -1) continue;
+      var m = modelFor(p);
+      if (m && isFreeModel(p, m)) return { provider: p, model: m };
+    }
+    for (var j = 0; j < cfg.length; j++) {
+      var p2 = cfg[j];
+      if (PROVIDER_IDS.indexOf(p2) === -1) continue;
+      var m2 = modelFor(p2);
+      if (m2) return { provider: p2, model: m2 };
+    }
+    return null;
+  }
+
+  /* 저장된 심사 선택이 지금 설정된 제공사에 유효하면 그대로, 아니면 기본값으로 되돌린다. */
+  function resolveJudgeModel(configured, settings, wanted) {
+    var cfg = Array.isArray(configured) ? configured : [];
+    if (wanted && typeof wanted === 'object' && typeof wanted.model === 'string' && wanted.model && cfg.indexOf(wanted.provider) !== -1) {
+      return { provider: wanted.provider, model: wanted.model };
+    }
+    return defaultJudgeModel(cfg, settings);
+  }
+
+  /* 심사 모델 선택 목록 — 설정된 제공사 모델만, 무료 / 유료로 나눠 (드롭다운·테스트용) */
+  function synthesisJudgeOptions(configured, settings, limit) {
+    var st = settings || defaultSettings();
+    var cfg = Array.isArray(configured) ? configured : [];
+    var lim = Number(limit) > 0 ? Number(limit) : 80;
+    var free = [];
+    var paid = [];
+    PROVIDER_IDS.forEach(function (p) {
+      if (cfg.indexOf(p) === -1) return;
+      var opts = modelOptions(p, st).slice(0, lim);
+      var seen = {};
+      opts.forEach(function (o) {
+        if (!o || !o.id || seen[o.id]) return;
+        seen[o.id] = true;
+        var row = {
+          provider: p, id: o.id, model: o.id, label: o.label || o.id,
+          free: isFreeModel(p, o.id, o), brand: modelBrand(p, o.id)
+        };
+        if (row.free) free.push(row); else paid.push(row);
+      });
+    });
+    return { free: free, paid: paid };
   }
 
   /* 커스텀 드롭다운 키보드 이동: active(0..count-1, -1=없음), count, key → { index, action }
@@ -1781,6 +1961,17 @@
     TRASH_TTL_MS: TRASH_TTL_MS,
     MAX_COMPARE: MAX_COMPARE,
     MIN_COMPARE: MIN_COMPARE,
+    SYNTH_MAX_ANSWER_CHARS: SYNTH_MAX_ANSWER_CHARS,
+    SYNTH_SECTIONS: SYNTH_SECTIONS,
+    synthesisCandidates: synthesisCandidates,
+    truncateAnswer: truncateAnswer,
+    buildSynthesisPrompt: buildSynthesisPrompt,
+    extractFinalAnswer: extractFinalAnswer,
+    defaultJudgeModel: defaultJudgeModel,
+    resolveJudgeModel: resolveJudgeModel,
+    synthesisJudgeOptions: synthesisJudgeOptions,
+    providerLabel: providerLabel,
+    synthesisLabel: synthesisLabel,
     ANTHROPIC_VERSION: ANTHROPIC_VERSION,
     ANTHROPIC_MAX_TOKENS: ANTHROPIC_MAX_TOKENS,
     PROVIDER_IDS: PROVIDER_IDS,

@@ -527,6 +527,52 @@ button.prov-pill:hover { border-color: var(--accent-line); }
 .cmp-card-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .cmp-card .msg-error { margin: 0 10px 8px; }
 
+/* ───────────────────────── ✨ 답변 합성(심사) 모드 ───────────────────────── */
+.syn-area { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.syn-area:empty { display: none; }
+.syn-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  margin-top: 10px; padding: 10px 12px; min-width: 0;
+  background: var(--surface); border: 1px solid var(--line2); border-radius: 14px;
+}
+.syn-bar-info { flex: 1 1 220px; min-width: 0; }
+.syn-bar-title { font-size: 13px; font-weight: 800; color: #d8ccff; }
+.syn-bar-sub { font-size: 11.5px; color: var(--dim); line-height: 1.5; overflow-wrap: anywhere; }
+.syn-bar-ctrl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.syn-judge {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%;
+  background: var(--card); border: 1px solid var(--line2); border-radius: 10px; padding: 3px 7px; font-size: 12px;
+}
+.syn-judge-label { flex: 0 0 auto; font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.syn-judge-ic { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; }
+.syn-judge-ic .prov-ic { width: 15px; height: 15px; display: block; }
+.syn-judge-select {
+  flex: 1 1 120px; min-width: 0; width: 100%; max-width: 240px;
+  border: 0; outline: none; background: transparent; color: var(--text);
+  font-family: var(--mono); font-size: 11.5px; padding: 3px 0; text-overflow: ellipsis;
+}
+.syn-judge-select option, .syn-judge-select optgroup { background: var(--card); color: var(--text); }
+.syn-judge-tag { flex: 0 0 auto; font-size: 10px; font-weight: 800; color: #6ee7b7; border: 1px solid rgba(52, 211, 153, .4); background: rgba(52, 211, 153, .08); border-radius: 999px; padding: 0 5px; }
+.syn-go { flex: 0 0 auto; white-space: nowrap; }
+.syn-hint { flex: 1 1 100%; margin: 0; font-size: 11.5px; color: var(--dim); }
+
+.synthesis-card {
+  display: flex; flex-direction: column; min-width: 0; margin-top: 10px;
+  background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--accent);
+  border-radius: 14px; overflow: hidden;
+}
+.syn-bar + .synthesis-card { margin-top: 0; }
+.synthesis-card.status-error { border-color: rgba(248, 113, 113, .35); border-left-color: var(--bad); }
+.syn-head { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 8px 10px; border-bottom: 1px solid var(--line); min-width: 0; }
+.syn-badge { flex: 0 0 auto; font-size: 13px; line-height: 1; }
+.syn-title { flex: 0 0 auto; font-size: 11.5px; font-weight: 800; color: #d8ccff; background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 999px; padding: 0 7px; }
+.syn-body { padding: 11px 13px; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.syn-body:empty::before { content: "여러 답변을 읽고 최선의 답변을 합성하는 중…"; color: var(--dim); font-size: 12.5px; }
+.syn-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 10px; border-top: 1px solid var(--line); background: #0d1320; }
+.syn-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.synthesis-card .msg-error { margin: 0 12px 8px; }
+.synthesis-card .msg-stopped { margin: 0 12px 8px; }
+
 /* ───────────────────────── 입력창 ───────────────────────── */
 .composer { flex: 0 0 auto; padding: 6px 12px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(9, 12, 16, 0) 0%, var(--bg) 26%); }
 .composer-box {
@@ -762,6 +808,12 @@ body.mode-compare .attach-row { max-width: 1200px; }
   .msg-attachments { max-width: 92%; }
   .msg-att-img { width: 88px; height: 88px; }
   .cmp-card-body { font-size: 13.5px; padding: 9px 10px; }
+  .syn-bar { padding: 9px 10px; }
+  .syn-bar-ctrl { width: 100%; }
+  .syn-judge { flex: 1 1 auto; }
+  .syn-judge-select { max-width: none; }
+  .syn-go { flex: 1 1 auto; }
+  .syn-body { font-size: 13.5px; padding: 9px 10px; }
   .composer-hint { display: none; }
 }
 @media (max-width: 359px) {
@@ -775,6 +827,8 @@ body.mode-compare .attach-row { max-width: 1200px; }
   .welcome-title { font-size: 19px; }
   .quick-chip { width: 100%; text-align: center; }
   .chip { padding: 4px 7px; font-size: 12px; }
+  .syn-judge-label { display: none; }
+  .syn-title { display: none; }
   .send-btn { width: 34px; height: 36px; }
   .composer-box { gap: 4px; }
   .prompt-input { font-size: 14px; }

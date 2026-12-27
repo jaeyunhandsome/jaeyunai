@@ -28,6 +28,8 @@
     chatStream: null,
     cmpAborts: {},
     cmpRun: null,
+    synthAbort: null,
+    synthRun: null,
     ticker: null,
     lastAutoSave: 0,
     renamingId: null,
@@ -324,7 +326,11 @@
     var ic = s.mode === 'chat' ? '💬' : '⚖';
     var sub;
     if (s.mode === 'chat') sub = ((s.model && s.model.model) ? s.model.model : '모델 없음') + ' · ' + fmtTime(s.updatedAt);
-    else sub = (s.rounds ? s.rounds.length : 0) + '판 · 모델 ' + (s.models ? s.models.length : 0) + '개 · ' + fmtTime(s.updatedAt);
+    else {
+      var synN = 0;
+      (s.rounds || []).forEach(function (r) { if (r && r.synthesis && r.synthesis.text) synN++; });
+      sub = (s.rounds ? s.rounds.length : 0) + '판' + (synN ? ' · 합성 ' + synN : '') + ' · 모델 ' + (s.models ? s.models.length : 0) + '개 · ' + fmtTime(s.updatedAt);
+    }
     var body;
     if (renaming) {
       body = '<input class="sess-rename" type="text" data-rename="' + esc(s.id) + '" value="' + esc(s.title) + '" maxlength="80" aria-label="대화 이름">';
@@ -415,6 +421,7 @@
     var idx = -1;
     for (var i = 0; i < state.sessions.length; i++) if (state.sessions[i].id === id) { idx = i; break; }
     if (idx < 0) return;
+    if (state.synthRun && state.synthRun.sessionId === id) stopSynthesis();
     var s = state.sessions.splice(idx, 1)[0];
     state.trash.unshift({ session: s, deletedAt: Date.now() });
     state.trash = JAI.purgeTrash(state.trash, Date.now());
@@ -907,11 +914,120 @@
     renderCompareRounds();
   }
 
+  /* ------------------------------------------------------ ✨ 답변 합성 렌더 */
+  /* 현재 설정된 제공사 중 유효한 심사 모델 (저장 선택 → 기본 무료 모델) */
+  function currentJudge() {
+    var j = JAI.resolveJudgeModel(configuredProviders(), state.settings, state.settings.synthesisJudge);
+    if (j && state.keys[j.provider]) return j;
+    return null;
+  }
+
+  function judgeSelectHtml(round, judge) {
+    var sec = JAI.synthesisJudgeOptions(configuredProviders(), state.settings);
+    var curKey = judge ? (judge.provider + '|' + judge.model) : '';
+    var html = '<label class="syn-judge"><span class="syn-judge-label">심사 모델</span>' +
+      '<span class="syn-judge-ic" aria-hidden="true">' + (judge ? JAI.modelBrandIconSvg(judge.provider, judge.model, 15) : '') + '</span>' +
+      '<select class="syn-judge-select" data-syn-judge="1" data-rid="' + esc(round.id) + '" aria-label="합성할 심사 모델 선택">';
+    function groupHtml(list, label) {
+      if (!list.length) return '';
+      var o = '<optgroup label="' + esc(label) + '">';
+      list.forEach(function (r) {
+        var k = r.provider + '|' + r.id;
+        o += '<option value="' + esc(k) + '"' + (k === curKey ? ' selected' : '') + '>' + esc(r.id + ' · ' + (BADGE_TEXT[r.provider] || r.provider)) + '</option>';
+      });
+      return o + '</optgroup>';
+    }
+    html += groupHtml(sec.free, '무료 (' + sec.free.length + ')') + groupHtml(sec.paid, '유료 (' + sec.paid.length + ')');
+    html += '</select>';
+    if (judge && JAI.isFreeModel(judge.provider, judge.model)) html += '<span class="syn-judge-tag">무료</span>';
+    html += '</label>';
+    return html;
+  }
+
+  function synthesisBarHtml(round, judge) {
+    var cands = JAI.synthesisCandidates(round.results || []);
+    if (!cands.length) return '';
+    var anyStreaming = false;
+    (round.results || []).forEach(function (r) { if (r && r.status === 'streaming') anyStreaming = true; });
+    var synStreaming = !!(state.synthRun && state.synthRun.sessionId === (activeCompareSession() ? activeCompareSession().id : '') && state.synthRun.roundId === round.id);
+    var enough = cands.length >= JAI.MIN_COMPARE;
+    var canRun = enough && !anyStreaming && !synStreaming && !!judge;
+    var hint = '';
+    if (!enough) hint = '2개 이상 답변이 완료되면 합칠 수 있어요';
+    else if (anyStreaming) hint = '모든 답변이 끝나면 합칠 수 있어요';
+    else if (synStreaming) hint = '최선의 답변을 합성하는 중…';
+    else if (!judge) hint = '심사에 쓸 모델의 API 키가 필요해요 — ⚙ API 설정에서 키를 넣어 주세요';
+    return '<div class="syn-bar" data-syn-bar="' + esc(round.id) + '">' +
+      '<div class="syn-bar-info"><div class="syn-bar-title">✨ 최선의 답변으로 합치기</div>' +
+        '<div class="syn-bar-sub">' + esc(cands.length + '개 답변을 비교해 좋은 점은 남기고 오류·군더더기는 버려 하나로 합쳐요') + '</div></div>' +
+      '<div class="syn-bar-ctrl">' + judgeSelectHtml(round, judge) +
+        (synStreaming
+          ? '<button type="button" class="btn danger sm syn-go" data-act="syn-stop" data-rid="' + esc(round.id) + '">■ 중지</button>'
+          : '<button type="button" class="btn primary syn-go" data-act="syn-run" data-rid="' + esc(round.id) + '"' + (canRun ? '' : ' disabled') + '>✨ 최선의 답변으로 합치기</button>') +
+      '</div>' +
+      (hint ? '<p class="syn-hint">' + esc(hint) + '</p>' : '') +
+      '</div>';
+  }
+
+  function synthesisCardHtml(round, syn) {
+    var streaming = syn.status === 'streaming';
+    var elapsed = streaming ? JAI.formatElapsed(Date.now() - (syn.startedAt || Date.now())) : JAI.formatElapsed(syn.elapsedMs || 0);
+    var text = syn.text || '';
+    var body = text ? mdToHtml(text) : '';
+    var chars = text.length;
+    var toks = syn.tokens || JAI.estimateTokens(text);
+    var stat = '';
+    if (streaming) stat = chars + '자 · ≈ ' + JAI.estimateTokens(text) + '토큰 · <span class="st-ok">합성 중…</span>';
+    else if (syn.status === 'done') stat = chars + '자 · ≈ ' + toks + '토큰 · <span class="st-ok">완료</span>';
+    else if (syn.status === 'stopped') stat = chars + '자 · ≈ ' + toks + '토큰 · <span class="st-stop">■ 중지됨</span>';
+    else if (syn.status === 'error') stat = '<span class="st-err">오류</span>';
+    var hasText = !!text.trim();
+    var anyStreaming = false;
+    (round.results || []).forEach(function (r) { if (r && r.status === 'streaming') anyStreaming = true; });
+    var canRerun = !streaming && !state.streaming && !anyStreaming && JAI.synthesisCandidates(round.results || []).length >= JAI.MIN_COMPARE;
+    var provNote = syn.provider === 'openrouter' ? '<div class="cmp-model-prov">OpenRouter 경유</div>' : '';
+    return '<article class="synthesis-card status-' + esc(syn.status) + '" data-syn-rid="' + esc(round.id) + '">' +
+      '<header class="syn-head"><span class="syn-badge" aria-hidden="true">✨</span>' +
+        '<span class="card-ic" aria-hidden="true">' + JAI.modelBrandIconSvg(syn.provider, syn.model, 15) + '</span>' + badgeHtml(syn.provider) +
+        '<div class="cmp-card-model"><div class="cmp-model-name">' + esc(syn.model) + '</div>' + provNote + '</div>' +
+        '<span class="syn-title">최선의 답변</span>' +
+        '<span class="cmp-elapsed" data-syn-elapsed>' + elapsed + '</span>' +
+        (streaming ? '<button type="button" class="icon-btn cmp-stop" data-act="syn-stop" data-rid="' + esc(round.id) + '" title="합성 멈추기" aria-label="합성 멈추기">■</button>' : '') +
+      '</header>' +
+      '<div class="syn-body md" data-syn-body data-len="' + chars + '">' + body + '</div>' +
+      (syn.status === 'error' && syn.error ? '<div class="msg-error">' + esc(syn.error) + '</div>' : '') +
+      (syn.status === 'stopped' && hasText ? '<div class="msg-stopped">■ 중지됨 — 여기까지 합성했어요.</div>' : '') +
+      '<footer class="syn-foot"><span class="cmp-stat" data-syn-stat>' + stat + '</span>' +
+        '<div class="syn-actions">' +
+          '<button type="button" class="btn xs" data-act="syn-copy" data-rid="' + esc(round.id) + '"' + (hasText ? '' : ' disabled') + '>복사</button>' +
+          '<button type="button" class="btn xs" data-act="syn-rerun" data-rid="' + esc(round.id) + '"' + (canRerun ? '' : ' disabled') + '>다시 합치기</button>' +
+          '<button type="button" class="btn xs primary-ghost" data-act="syn-continue" data-rid="' + esc(round.id) + '"' + (hasText && !streaming ? '' : ' disabled') + '>이 최종 답변으로 계속 →</button>' +
+        '</div></footer></article>';
+  }
+
+  function synthesisAreaHtml(round, isLast) {
+    var judge = currentJudge();
+    var html = '';
+    if (isLast) html += synthesisBarHtml(round, judge);
+    if (round.synthesis) html += synthesisCardHtml(round, round.synthesis);
+    return html;
+  }
+
+  function updateSynthArea(round) {
+    var s = activeCompareSession();
+    if (!s || !round) return;
+    var isLast = !!(s.rounds && s.rounds.length && s.rounds[s.rounds.length - 1].id === round.id);
+    var area = el.cmpRounds.querySelector('.syn-area[data-synarea="' + round.id + '"]');
+    if (!area) { renderCompareRounds(); return; }
+    area.innerHTML = synthesisAreaHtml(round, isLast);
+  }
+
   function renderCompareRounds() {
     var s = activeCompareSession();
     if (!s || !s.rounds || !s.rounds.length) { el.cmpRounds.innerHTML = ''; return; }
     var html = '';
     s.rounds.forEach(function (r, ri) {
+      var isLast = ri === s.rounds.length - 1;
       html += '<section class="cmp-round" data-rid="' + esc(r.id) + '">';
       html += '<div class="cmp-prompt"><div class="cmp-prompt-head"><span class="msg-who">질문 ' + (ri + 1) + '</span><span class="msg-meta">' + fmtTime(r.createdAt) + '</span></div>' +
         '<div class="cmp-prompt-body">' + esc(r.prompt) + '</div>' +
@@ -919,7 +1035,9 @@
       var cols = Math.min(Math.max((r.results || []).length, 1), 4);
       html += '<div class="cmp-grid cols-' + cols + '">';
       (r.results || []).forEach(function (res) { html += compareCardHtml(r, res); });
-      html += '</div></section>';
+      html += '</div>';
+      html += '<div class="syn-area" data-synarea="' + esc(r.id) + '">' + synthesisAreaHtml(r, isLast) + '</div>';
+      html += '</section>';
     });
     el.cmpRounds.innerHTML = html;
   }
@@ -1044,7 +1162,7 @@
     var provider = opts.provider;
     var model = opts.model;
     var key = state.keys[provider] || '';
-    var sys = state.settings.systemPrompt || '';
+    var sys = opts.systemPrompt !== undefined ? (opts.systemPrompt || '') : (state.settings.systemPrompt || '');
     var temp = state.settings.temperature;
     var req = JAI.buildRequest(provider, {
       key: key, model: model, messages: opts.messages,
@@ -1179,6 +1297,28 @@
       }
     }
 
+    if (state.synthRun) {
+      var ss = findSession(state.synthRun.sessionId);
+      var sr = ss ? findRound(ss, state.synthRun.roundId) : null;
+      var syn = sr ? sr.synthesis : null;
+      if (ss && sr && syn && syn.status === 'streaming') {
+        active = true;
+        var scard = el.cmpRounds.querySelector('.synthesis-card[data-syn-rid="' + sr.id + '"]');
+        if (scard) {
+          var seEl = scard.querySelector('[data-syn-elapsed]');
+          if (seEl) seEl.textContent = JAI.formatElapsed(now - (syn.startedAt || now));
+          var sbEl = scard.querySelector('[data-syn-body]');
+          var slen = (syn.text || '').length;
+          if (sbEl && sbEl.getAttribute('data-len') !== String(slen)) {
+            sbEl.setAttribute('data-len', String(slen));
+            sbEl.innerHTML = syn.text ? mdToHtml(syn.text) : '';
+          }
+          var sstEl = scard.querySelector('[data-syn-stat]');
+          if (sstEl) sstEl.textContent = slen + '자 · ≈ ' + JAI.estimateTokens(syn.text) + '토큰 · 합성 중…';
+        }
+      }
+    }
+
     if (active && now - state.lastAutoSave > 2000) {
       state.lastAutoSave = now;
       saveSessions();
@@ -1262,7 +1402,10 @@
     if (!any) { state.streaming = false; state.cmpRun = null; updateComposerState(); }
     session.updatedAt = Date.now();
     saveSessions();
-    if (state.mode === 'compare' && state.active.compare === session.id) updateCompareCard(round, res);
+    if (state.mode === 'compare' && state.active.compare === session.id) {
+      updateCompareCard(round, res);
+      updateSynthArea(round);
+    }
     renderSidebar();
   }
 
@@ -1271,12 +1414,115 @@
     if (ctrl) { try { ctrl.abort(); } catch (e) { /* noop */ } }
   }
 
+  function stopSynthesis() {
+    if (state.synthAbort) { try { state.synthAbort.abort(); } catch (e) { /* noop */ } }
+  }
+
   function stopCurrent() {
     if (state.chatAbort) { try { state.chatAbort.abort(); } catch (e) { /* noop */ } }
     Object.keys(state.cmpAborts).forEach(function (k) {
       var c = state.cmpAborts[k];
       if (c) { try { c.abort(); } catch (e2) { /* noop */ } }
     });
+    stopSynthesis();
+  }
+
+  /* ------------------------------------------------------ ✨ 답변 합성 실행 */
+  function runSynthesis(roundId) {
+    var s = activeCompareSession();
+    if (!s) return;
+    var round = findRound(s, roundId);
+    if (!round) return;
+    if (state.streaming) { showToast('응답을 생성하고 있어요. ■ 중지 후 다시 시도해 주세요'); return; }
+    var cands = JAI.synthesisCandidates(round.results || []);
+    if (cands.length < JAI.MIN_COMPARE) { showToast('2개 이상 답변이 완료되면 합칠 수 있어요'); return; }
+    var judge = currentJudge();
+    if (!judge || !state.keys[judge.provider]) { showToast('합성할 심사 모델의 API 키가 필요해요 — ⚙ API 설정에서 키를 넣어 주세요'); return; }
+    var prompt = JAI.buildSynthesisPrompt(round.prompt, cands);
+    if (!prompt) { showToast('2개 이상 답변이 완료되면 합칠 수 있어요'); return; }
+    var now = Date.now();
+    var syn = {
+      id: JAI.uid('syn'), provider: judge.provider, model: judge.model, text: '',
+      status: 'streaming', error: '', elapsedMs: 0, chars: 0, tokens: 0,
+      startedAt: now, createdAt: now, finishedAt: 0,
+      sourceKeys: cands.map(function (x) { return x.resKey || (x.provider + '|' + x.model); }),
+      sourceCount: cands.length
+    };
+    round.synthesis = syn;
+    var ctrl = new AbortController();
+    state.synthAbort = ctrl;
+    state.synthRun = { sessionId: s.id, roundId: round.id };
+    state.streaming = true;
+    s.updatedAt = now;
+    updateComposerState();
+    saveSessions();
+    updateSynthArea(round);
+    ensureTicker();
+    streamModel({
+      provider: judge.provider, model: judge.model,
+      messages: [{ role: 'user', content: prompt }],
+      systemPrompt: '',
+      signal: ctrl.signal,
+      onText: function (t) { syn.text += t; }
+    }).then(function () {
+      finishSynthesis(s, round, syn, null);
+    }, function (err) {
+      finishSynthesis(s, round, syn, err || new Error('오류'));
+    });
+  }
+
+  function finishSynthesis(session, round, syn, err) {
+    var aborted = !!err && err.name === 'AbortError';
+    syn.elapsedMs = Date.now() - (syn.startedAt || Date.now());
+    syn.chars = (syn.text || '').length;
+    syn.tokens = JAI.estimateTokens(syn.text);
+    syn.finishedAt = Date.now();
+    if (aborted) syn.status = 'stopped';
+    else if (err) { syn.status = 'error'; syn.error = err.message || String(err); }
+    else syn.status = 'done';
+    state.synthAbort = null;
+    state.synthRun = null;
+    state.streaming = false;
+    session.updatedAt = Date.now();
+    updateComposerState();
+    saveSessions();
+    if (state.mode === 'compare' && state.active.compare === session.id) renderCompareRounds();
+    renderSidebar();
+  }
+
+  function continueFromSynthesis(roundId) {
+    var s = activeCompareSession();
+    if (!s) return;
+    var round = findRound(s, roundId);
+    if (!round) return;
+    var syn = round.synthesis;
+    if (!syn || !syn.text || !syn.text.trim()) return;
+    if (syn.status === 'streaming') { showToast('합성이 끝나면 이어서 대화할 수 있어요'); return; }
+    var finalText = JAI.extractFinalAnswer(syn.text);
+    if (!finalText) finalText = syn.text.trim();
+    var now = Date.now();
+    var cs = {
+      id: JAI.uid('chat'), mode: 'chat', title: JAI.titleFrom(round.prompt),
+      model: { provider: syn.provider, model: syn.model },
+      messages: [
+        { id: JAI.uid('m'), role: 'user', content: round.prompt, attachments: (round.attachments || []).slice(), createdAt: round.createdAt || now },
+        { id: JAI.uid('m'), role: 'assistant', content: finalText, provider: syn.provider, model: syn.model, status: 'done', elapsedMs: syn.elapsedMs || 0, tokens: JAI.estimateTokens(finalText), createdAt: now }
+      ],
+      fromSynthesis: { sessionId: s.id, roundId: round.id },
+      createdAt: now, updatedAt: now
+    };
+    state.sessions.unshift(cs);
+    state.active.chat = cs.id;
+    state.chatModel = { provider: syn.provider, model: syn.model };
+    state.mode = 'chat';
+    state.editingMsgId = null;
+    state.pickerOpen = false;
+    saveActive();
+    saveSessions();
+    closeDrawer();
+    renderAll();
+    scrollChatToBottom();
+    showToast('✨ 최선의 최종 답변으로 이어서 대화해요 · ' + (BADGE_TEXT[syn.provider] || syn.provider) + ' ' + syn.model, { ms: 3800 });
   }
 
   /* ------------------------------------------------------------ 보내기 */
@@ -1568,6 +1814,7 @@
     if (state.mode === 'compare') {
       if (state.pickerOpen) renderPicker();
       renderSelectedChips();
+      renderCompareRounds();
     }
   }
 
@@ -3205,6 +3452,20 @@
       if (!s) return;
       var round = findRound(s, rid);
       if (!round) return;
+      if (act === 'syn-run' || act === 'syn-rerun') { runSynthesis(rid); return; }
+      if (act === 'syn-stop') { stopSynthesis(); return; }
+      if (act === 'syn-copy') {
+        var synText = (round.synthesis && round.synthesis.text) || '';
+        copyText(synText).then(function (ok) {
+          if (ok && actEl.parentNode) {
+            var oldSyn = actEl.textContent;
+            actEl.textContent = '복사됨';
+            setTimeout(function () { if (actEl && actEl.parentNode) actEl.textContent = oldSyn; }, 1200);
+          }
+        });
+        return;
+      }
+      if (act === 'syn-continue') { continueFromSynthesis(rid); return; }
       var res = null;
       (round.results || []).forEach(function (x) { if (x.resKey === key) res = x; });
       if (!res) return;
@@ -3220,6 +3481,25 @@
         return;
       }
       if (act === 'cmp-continue') { continueFromCompare(rid, key); return; }
+    });
+    el.cmpRounds.addEventListener('change', function (e) {
+      var t = e.target;
+      if (!t || !t.getAttribute || !t.getAttribute('data-syn-judge')) return;
+      var v = String(t.value || '');
+      var cut = v.indexOf('|');
+      if (cut < 1) return;
+      var provider = v.slice(0, cut);
+      var model = v.slice(cut + 1);
+      if (!state.keys[provider] || !model) return;
+      state.settings.synthesisJudge = { provider: provider, model: model };
+      saveSettings();
+      var wrap = t.closest ? t.closest('.syn-judge') : null;
+      var ic = wrap ? wrap.querySelector('.syn-judge-ic') : null;
+      if (ic) ic.innerHTML = JAI.modelBrandIconSvg(provider, model, 15);
+      var tag = wrap ? wrap.querySelector('.syn-judge-tag') : null;
+      if (JAI.isFreeModel(provider, model)) {
+        if (!tag) { tag = document.createElement('span'); tag.className = 'syn-judge-tag'; tag.textContent = '무료'; wrap.appendChild(tag); }
+      } else if (tag && tag.parentNode) { tag.parentNode.removeChild(tag); }
     });
 
     /* 설정 모달 */
@@ -3400,6 +3680,13 @@
         (r.results || []).forEach(function (res) {
           if (res.status === 'streaming') { res.status = 'stopped'; changed = true; }
         });
+        if (r.synthesis && r.synthesis.status === 'streaming') {
+          r.synthesis.status = 'stopped';
+          r.synthesis.elapsedMs = Math.max(0, Date.now() - (r.synthesis.startedAt || Date.now()));
+          r.synthesis.chars = (r.synthesis.text || '').length;
+          r.synthesis.tokens = JAI.estimateTokens(r.synthesis.text || '');
+          changed = true;
+        }
       });
     });
     if (changed) saveSessions();
