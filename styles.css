@@ -866,6 +866,8 @@ body.mode-compare .attach-row { max-width: 1200px; }
 .jb-dock-fallback { position: fixed; top: 10px; right: 10px; z-index: 95; width: auto; background: var(--card); }
 .jb-top-btn { display: none; }
 @media (max-width: 899px) {
+  /* 모바일(<900px)에서는 서랍을 열지 않아도 보이는 상단바 🔧 아이콘 하나만 쓴다 — 서랍 하단 버튼은 숨김 */
+  .sb-bridge { display: none; }
   .jb-top-btn { display: inline-flex; width: 32px; height: 32px; padding: 0; font-size: 15px; }
 }
 @media (max-width: 359px) {
