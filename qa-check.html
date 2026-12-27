@@ -46,6 +46,15 @@
         }
         try {
           r.homeOverflow = ov();
+          r.docSW = doc.documentElement.scrollWidth; r.bodySW = doc.body.scrollWidth;
+          r.offenders = Array.prototype.reduce.call(doc.querySelectorAll('*'), function(acc, el){
+            var b = el.getBoundingClientRect();
+            if (b.width > 0 && b.right > win.innerWidth + 0.5) {
+              var cn = el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className;
+              acc.push({ tag: el.tagName, id: el.id || '', cls: String(cn || '').slice(0, 50), left: Math.round(b.left * 10) / 10, right: Math.round(b.right * 10) / 10, w: Math.round(b.width * 10) / 10 });
+            }
+            return acc;
+          }, []).slice(0, 12);
           r.topbarOverflow = (function(){ var t = doc.querySelector('.topbar'); return t && t.clientWidth ? t.scrollWidth - t.clientWidth : null; })();
           var btn = doc.getElementById('chatModelBtn');
           var menu = doc.getElementById('chatModelMenu');
