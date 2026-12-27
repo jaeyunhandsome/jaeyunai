@@ -870,7 +870,7 @@
       }
     },
     {
-      id: 'or3', label: 'OpenRouter 1키 3사 비교', sub: 'GPT‑6.3 Astra · Claude Sonnet 5.6 · Gemini 4 Neon',
+      id: 'or3', label: 'OpenRouter 1키로 3사 비교', sub: 'GPT-6.3 Astra · Claude Sonnet 5.6 · Gemini 4 Neon · 유료',
       build: function () {
         return [
           { provider: 'openrouter', model: 'openai/gpt-6.3-astra' },

@@ -38,6 +38,7 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
   overflow-wrap: break-word;
+  word-break: keep-all;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { -webkit-tap-highlight-color: transparent; }
@@ -165,12 +166,13 @@ body.sb-drawer-open .sb-backdrop { display: block; }
 .top-title { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14.5px; }
 .top-mode-ic { flex: 0 0 auto; }
 .top-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.top-actions { flex: 0 1 auto; display: flex; align-items: center; gap: 5px; min-width: 0; }
+.top-actions { flex: 0 1 auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.top-actions .btn, .top-actions .model-trigger { height: 32px; }
 .md-btn { gap: 6px; padding-left: 11px; padding-right: 11px; }
 .md-btn-ic { display: inline-flex; align-items: center; justify-content: center; line-height: 1; font-size: 12px; }
 .model-select-wrap { position: relative; min-width: 0; max-width: min(300px, 44vw); display: flex; align-items: center; gap: 6px; }
 .model-ic { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; color: var(--muted); }
-.model-ic:empty { display: none; }
+.model-ic:empty, [class$="-ic"]:empty, .mdl-check:empty { display: none; }
 .model-ic .prov-ic { display: block; width: 16px; height: 16px; }
 .model-select-wrap .model-select { flex: 1 1 auto; min-width: 0; width: auto; }
 .prov-ic { display: inline-block; flex: 0 0 auto; vertical-align: middle; }
@@ -415,7 +417,8 @@ button.prov-pill:hover { border-color: var(--accent-line); }
 .md strong { color: #fff; font-weight: 800; }
 .md em { color: #d6deea; }
 .md del { color: var(--dim); }
-.md a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; word-break: break-word; }
+.md a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; word-break: break-all; }
+.md pre, .md code, pre, code, .mono { word-break: normal; }
 .md ul, .md ol { margin: .5em 0; padding-left: 1.45em; }
 .md li { margin: .2em 0; }
 .md blockquote {
@@ -808,6 +811,7 @@ body.mode-compare .attach-row { max-width: 1200px; }
 /* ───────────────────────── 좁은 화면 ───────────────────────── */
 @media (max-width: 599px) {
   .topbar { gap: 4px; padding: 0 8px; }
+  .top-actions { gap: 6px; }
   .top-new { width: 32px; padding: 0; height: 32px; font-size: 15px; }
   .top-new-label, .md-btn-label { display: none; }
   .md-btn { width: 32px; height: 32px; padding: 0; }
