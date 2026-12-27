@@ -5,7 +5,36 @@
 
 ChatGPT(OpenAI) · Gemini(Google) · Claude(Anthropic) · OpenRouter 모델(키 1개로 GPT·Claude·Gemini·DeepSeek·Llama·Solar 등 500+)를 한 사이트에서 쓰고, **같은 질문을 2~4개 모델에 동시에 보내 나란히 비교**하는 정적(ByOK) AI 허브입니다. EBS `AI이솦`처럼 여러 모델을 한 화면에서 비교하는 흐름을 내 키로 쓸 수 있게 만들었어요.
 
-빌드 도구·서버·프레임워크가 없는 순수 정적 사이트(`index.html` + `styles.css` + `core.js` + `app.js` + `sw.js`)라 GitHub Pages에 그대로 올라가고, API 키와 대화는 **내 브라우저에만** 저장됩니다.
+빌드 도구·서버·프레임워크가 없는 순수 정적 사이트(`index.html` + `styles.css` + `core.js` + `app.js` + `sw.js` + `bridge-integration.js`)라 GitHub Pages에 그대로 올라가고, API 키와 대화는 **내 브라우저에만** 저장됩니다.
+
+---
+
+## 🔧 로컬 코딩 브리지 (선택 · 무료)
+
+오른쪽 아래 **🔧 코딩 브리지** 버튼으로 내 PC에서 실행 중인 무료 로컬 브리지(`127.0.0.1:8787`)에 연결하면, 정적 웹챗의 한계였던 **실제 파일 읽기/수정/실행·프로젝트 전체 컨텍스트**를 보완합니다.
+
+- 내 PC에 `jaeyunai-bridge/server.mjs` 실행 → 콘솔의 토큰(또는 `jaeyunai-bridge/.token`)을 브리지 패널에 입력
+- 프로젝트 파일 트리에서 체크한 파일을 **전송 시 컨텍스트로 자동 첨부**
+- 모델 답변의 ` ```file:경로``` ` 코드블록을 **실제 로컬 파일로 일괄 적용**(이전 버전 `.bak` 자동 백업)
+- 허용된 명령(`npm test`, `npm run build`, `git status/diff/log` 등) 실행
+- **🚀 자율 루프**: 작업 요청만 넣으면 로컬 모델이 `파일 작성 → 실제 저장 → 검증 명령 → 실패 시 재요청`을 스스로 반복 (`.bak` 백업 포함)
+- **CLI/자동화 연동**: `node jaeyunai-bridge/cli.mjs tree|read|write|context|apply|run|agent` 로 스크립트·파이프라인에서 그대로 호출
+
+브리지가 꺼져 있으면 사이트는 예전과 동일하게 동작합니다. 토큰·설정은 `localStorage.jai_bridge_cfg_v1`에만 저장되며 외부 서버로 전송되지 않습니다.
+
+## 🔌 완전 오프라인 AI (Ollama · 무료)
+`⚙ API 설정`의 **Ollama (로컬)** 카드를 연결하면 **인터넷·API 키 없이** 채팅/비교/자율 루프가 모두 동작합니다.
+
+```powershell
+# 1) https://ollama.com/download 에서 무료 설치 후
+ollama pull qwen2.5-coder:7b
+$env:OLLAMA_ORIGINS = 'https://jaeyunhandsome.github.io'   # 사이트에서 직접 쓸 경우
+ollama serve
+```
+브리지의 자율 루프(`/api/agent`)는 Node가 로컬 Ollama를 호출하므로 `OLLAMA_ORIGINS` 설정 없이도 동작합니다.
+
+## ⚠ 429 요청 한도 초과 자동 처리
+비교 중 `429 · 요청 한도(속도·할당량) 초과 / Provider returned error`가 나오면 해당 **모델을 비교 선택에서 자동으로 제외**하고 10분 쿨다운을 둡니다. 다른 모델 비교는 그대로 이어지고, 선택 칩에 `한도 N분`으로 표시됐다가 자동으로 복구됩니다.
 
 ---
 
@@ -32,6 +61,7 @@ ChatGPT(OpenAI) · Gemini(Google) · Claude(Anthropic) · OpenRouter 모델(키 
 | **Google Gemini** | `https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse` | `gemini-3.5-flash-lite` | `gemini-3.5-flash-lite` · `gemini-3.8-flash` · `gemini-3.6-flash` · `gemini-4-neon` · `gemini-4-hydrogen` · `gemini-4-carbon` · `gemini-3.1-flash-lite` |
 | **OpenAI** | `https://api.openai.com/v1/chat/completions` | `gpt-6.2-sol` | `gpt-6.2-sol` · `gpt-6.3-astra` · `gpt-6.1-terra` · `gpt-6-luna` · `gpt-4o-mini` |
 | **Anthropic Claude** | `https://api.anthropic.com/v1/messages` | `claude-sonnet-5-6` | `claude-sonnet-5-6` · `claude-opus-5-6` · `claude-haiku-5-5` · `claude-fable-5-2` |
+| **Ollama (로컬)** | `http://127.0.0.1:11434/v1/chat/completions` | `qwen2.5-coder:7b` | 키 불필요 · 설치한 로컬 모델 자동 목록 (`qwen2.5-coder:7b` · `llama3.2:3b` · `gemma3:4b` · `deepseek-r1:8b` 등) |
 
 - 모든 제공사에서 **모델 목록 불러오기**(공식 `/models` API)로 실제 사용 가능한 모델 ID를 가져와 드롭다운과 비교 선택에 반영할 수 있어요.
 - 모델 ID는 **직접 입력**도 가능해요(새 모델이 나오면 바로).
