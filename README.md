@@ -34,7 +34,14 @@ ollama serve
 브리지의 자율 루프(`/api/agent`)는 Node가 로컬 Ollama를 호출하므로 `OLLAMA_ORIGINS` 설정 없이도 동작합니다.
 
 ## ⚠ 429 요청 한도 초과 자동 처리
-비교 중 `429 · 요청 한도(속도·할당량) 초과 / Provider returned error`가 나오면 해당 **모델을 비교 선택에서 자동으로 제외**하고 10분 쿨다운을 둡니다. 다른 모델 비교는 그대로 이어지고, 선택 칩에 `한도 N분`으로 표시됐다가 자동으로 복구됩니다.
+비교 중 `429 · 요청 한도(속도·할당량) 초과 / Provider returned error`가 나오면 해당 **모델을 비교 선택에서 자동으로 제외**하고 10분 쿨다운을 둡니다. 다른 모델 비교는 그대로 이어지고, 선택 칩에 `한도 N분`으로 표시됐다가 자동으로 복구됩니다. 채팅·합성 중 429도 같은 쿨다운(`jai_ratelimit_v1`)에 기록되고, **📊 남은 한도** 칩에 `⏳ 429 · M:SS` 카운트다운으로 보여요.
+
+## 📊 남은 한도 (Quota · 2026-12-27)
+키를 넣어 두면 지금 남은 한도를 조용히 보여 줍니다. 두 숫자의 성격이 달라 UI에서도 정직하게 구분해요.
+
+- **OpenRouter — 실제 서버 한도**: `GET https://openrouter.ai/api/v1/key`(`Authorization: Bearer <키>`)를 **페이지 로드 · 키 저장 직후 · OpenRouter 호출 뒤 2.5초 디바운스 · 30초 스로틀 · 수동 `🔄 새로고침`** 때 읽어 `data.free_model_daily_requests`의 `used` · `limit` · `remaining`을 표시해요. 컴팩트 칩은 **`OR 38/50`**(남은 횟수 / 하루 한도), 상세에는 `오늘 무료 남은 횟수 38 / 50회 · 사용 12회` + 평면 미터 바 + **`한국시간 오전 9시(00:00 UTC) 리셋`** 안내가 나와요. `data.limit_remaining`(USD)은 값이 있을 때만 `이 키의 결제 한도 잔액 $…`로 보여 줘요. **`remaining === 0`이면 빨간 `OR 0/50` 배지 + `오늘 모두 사용` 태그**로 보내기 전에 바로 알 수 있어요. 401·CORS·네트워크 실패는 콘솔 오류 없이 `OR 오류` 칩과 상세 안내로만 조용히 처리돼요. ※ 분당 20회(RPM) 제한과 상위 제공사 429는 `/api/v1/key`에 포함되지 않아요.
+- **Google Gemini — 이 기기 집계(로컬)**: Google은 AI Studio API 키의 남은 한도를 알려 주는 공개 API가 없어요(2026-12 확인). 그래서 이 사이트가 Gemini로 **성공한 요청**을 이 브라우저에서만 세어 `localStorage.jai_usage_v1`에 저장하고 칩에는 **`G 오늘 12회`** 로 보여 줘요. 모델별·전체 요청 수와 `usageMetadata`의 토큰 수(있으면)를 함께 누적하며, 날짜 버킷은 Gemini RPD가 초기화되는 **태평양 시간(`America/Los_Angeles`) 기준**이고 **최근 7일만** 보관해요. 상세에는 `이 기기 집계 · 다른 앱 사용분 미포함`과 함께 **`AI Studio 사용량 ↗`**(https://aistudio.google.com/rate-limit) 링크가 있어요. `jai_usage_v1`에는 API 키·프롬프트·응답을 절대 넣지 않고, Firebase 동기화·JSON 백업에도 실리지 않아요.
+- **위치**: PC(≥900px)는 왼쪽 사이드바 하단 **`⚙ API 설정` · `🔧 코딩 브리지` 위**의 컴팩트 칩 버튼(키가 없으면 숨김), 모바일(<900px)은 상단바를 건드리지 않고 **입력창 바로 위 일반 흐름의 얇은 바**(`#quotaBar` · 떠 있는 요소 아님 — 전송 버튼·입력창과 겹침 0)로 보여요. 칩/바를 누르면 평면 **📊 남은 한도** 모달이 열려 OpenRouter 실제 남은 횟수·리셋 시각·결제 한도, Gemini 오늘 사용량(모델별), 진행 중 429 쿨다운(`M:SS` 실시간), `🔄 새로고침`, `AI Studio 사용량 ↗`, `OpenRouter 대시보드 ↗`를 한눈에 보여 줘요. `⚙ API 설정`의 **📊 남은 한도** 섹션에도 같은 상세가 인라인으로 있어요(키가 없으면 조용한 한 줄만).
 
 ---
 
@@ -111,7 +118,8 @@ ollama serve
 - PC(≥900px): 접고 펼칠 수 있는 왼쪽 사이드바(상태는 `jai_sidebar_v1`에 저장). 모바일(<900px): ☰ 드로어.
 - 비교 카드 그리드: 모바일 1열 → PC 2열 → 1400px 이상 3~4열. 320 / 360 / 390 / 1920px 모두 가로 넘침 0.
 - 사이드바 하단(⚙ API 설정 바로 위)에 **☁ 동기화 상태 행** — 로그인 전엔 '로그인 필요', 로그인 후엔 이메일·실시간 동기화 상태·점 표시. 누르면 설정의 ☁ 동기화 섹션으로 바로 이동.
-- `manifest.webmanifest` + `sw.js`(캐시 `jaeyunai-v9`, network-first 정적 앱 셸 캐시, **AI API·Firebase Auth/Firestore·외부 출처·POST 요청은 절대 캐시하지 않음**) + 아이콘(`icon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`).
+- `manifest.webmanifest` + `sw.js`(캐시 `jaeyunai-v10`, network-first 정적 앱 셸 캐시, **AI API·Firebase Auth/Firestore·외부 출처·POST 요청은 절대 캐시하지 않음**) + 아이콘(`icon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`).
+- 📊 **남은 한도 칩**: PC 사이드바 하단(⚙ API 설정·🔧 코딩 브리지 위), 모바일은 입력창 위 얇은 바 + `⚙ API 설정` 📊 남은 한도 섹션. 키가 없으면 표시하지 않음.
 
 ---
 
@@ -164,11 +172,13 @@ icon.svg / favicon-32.png / apple-touch-icon.png / icon-192.png / icon-512.png
 | `jai_trash_v1` | 삭제한 세션 (30일 보관) |
 | `jai_active_v1` | 모드별 현재 열린 세션 id |
 | `jai_sidebar_v1` | PC 사이드바 접힘 상태(`'1'`/`'0'`) |
+| `jai_ratelimit_v1` | 429 쿨다운 만료 시각 `{ 'provider|model': untilMs }` — 기기별(동기화 안 됨) |
+| `jai_usage_v1` | Gemini 이 기기 사용량 — 태평양 날짜 버킷별 총계·모델별 요청/토큰 수(최근 7일). **API 키 없음 · 로컬 전용(동기화·백업 제외)** |
 | `jai_sync_include_key` | API 키 동기화 토글 원문 문자열 (`'1'` ON / `'0'` OFF, 없으면 기본 ON) — 기기별 · 동기화 안 됨 |
 | `jai_sync_meta` | 마지막으로 맞춘 uid·updatedAt·내용 지문(`sig`) — 기기별 |
 | `jai_fb_config` | (선택) 고급에서 붙여넣은 다른 Firebase 프로젝트 설정 — 기기별 |
 
-동기화 대상은 `jai_sessions_v1` · `jai_settings_v1` · `jai_trash_v1` 와, 토글이 ON일 때만 `jai_keys_v1` 이에요. `jai_active_v1` · `jai_sidebar_v1` · 토글 · Firebase 설정·로그인 상태는 기기별로 남아요.
+동기화 대상은 `jai_sessions_v1` · `jai_settings_v1` · `jai_trash_v1` 와, 토글이 ON일 때만 `jai_keys_v1` 이에요. `jai_active_v1` · `jai_sidebar_v1` · 토글 · Firebase 설정·로그인 상태 · `jai_ratelimit_v1` · `jai_usage_v1`(기기별 사용 집계)는 동기화하지 않아요.
 
 ### Firestore 보안 규칙 (권장)
 ```
@@ -212,11 +222,11 @@ python3 tools/test_jaeyunai.py
 
 - 정적 검사: 파일 존재, HTML 구조·id, 아이콘 PNG 헤더, 매니페스트 JSON, 서비스워커 캐시 금지 규칙, 하드코딩 키 0건, localStorage 키 이름, CSS 브레이크포인트·팔레트·가로 넘침 방지 규칙
 - 문법: `core.js` · `app.js` · `sw.js` esprima + QuickJS 컴파일
-- QuickJS 실행: 제공사 메타(5개 — Ollama 로컬 포함), 요청 빌더(제공사·온도 게이팅·비전 변환·첨부·멀티턴), **PDF 첨부**(15MB 크기 가드, `formatPdfPages()` `[p.N]` 라벨·`…(이하 생략)…` 잘라내기, Gemini `inlineData: application/pdf` vs OpenRouter·OpenAI·Anthropic 추출 텍스트, 비교 혼합 제공사 동시 분기, 스캔/원문 없는 PDF 안내, 메타만 저장 — `localStorage`·백업에 base64 없음, 오류 문구), 모델 목록 파서, 에러 파서, **SSE 디코더 4종**(청크 분할·CRLF·`[DONE]`·에러 이벤트·usage·thinking 스킵), **백업 키 제외/가져오기 무해화**, 세션 검색, 휴지통 30일 정리, **Markdown/XSS**(script·onerror·javascript: 링크·코드·수식 이스케이프), **답변 합성**(`buildSynthesisPrompt()` 라벨·순서·잘라내기·2개 미만 가드, `synthesisCandidates()`, `extractFinalAnswer()`, 기본 무료 심사 모델 `defaultJudgeModel()`, 합성 결과 저장/백업 보존, 합성 마크다운 XSS 이스케이프), 유틸
-- 라이브 브라우저(Chromium): 1920px 데스크톱 / 320·360·390px 모바일 QA, 콘솔 오류 0, 가로 넘침 0, mock SSE 로 비교 모드 스트리밍 E2E 확인 + `✨ 최선의 답변으로 합치기` 스트리밍·`■ 중지`·`다시 합치기`·`이 최종 답변으로 계속 →` 확인 + `⚙ API 설정` 의 `키 발급 ↗` 버튼·`☁ 동기화` 섹션·모델 선택창 왼쪽 아이콘 렌더링 확인 + **PDF 첨부**(다쪽 테스트 PDF 첨부 → 칩 파일명·용량·`N쪽` · Gemini `inlineData` vs OpenRouter `[p.N]` 텍스트 mock payload · 비교 모드 혼합 제공사 · 드래그 앤 드롭 · 15MB 초과 거부) 확인
+- QuickJS 실행: 제공사 메타(5개 — Ollama 로컬 포함), 요청 빌더(제공사·온도 게이팅·비전 변환·첨부·멀티턴), **PDF 첨부**(15MB 크기 가드, `formatPdfPages()` `[p.N]` 라벨·`…(이하 생략)…` 잘라내기, Gemini `inlineData: application/pdf` vs OpenRouter·OpenAI·Anthropic 추출 텍스트, 비교 혼합 제공사 동시 분기, 스캔/원문 없는 PDF 안내, 메타만 저장 — `localStorage`·백업에 base64 없음, 오류 문구), **📊 남은 한도**(`/api/v1/key` 파서 `free_model_daily_requests`·`remaining: 0`·누락 필드·오류 응답, 컴팩트 칩 문구/색 `OR 38/50`·`OR 0/50`·`OR 오류`, 태평양 시간 날짜 버킷 DST 경계·7일 정리, Gemini 사용량 기록 `usageMetadata` 선택, 429 쿨다운 `M:SS` 포맷, `jai_usage_v1`에 키 누출 0 · 동기화/백업 제외), 모델 목록 파서, 에러 파서, **SSE 디코더 4종**(청크 분할·CRLF·`[DONE]`·에러 이벤트·usage·thinking 스킵), **백업 키 제외/가져오기 무해화**, 세션 검색, 휴지통 30일 정리, **Markdown/XSS**(script·onerror·javascript: 링크·코드·수식 이스케이프), **답변 합성**(`buildSynthesisPrompt()` 라벨·순서·잘라내기·2개 미만 가드, `synthesisCandidates()`, `extractFinalAnswer()`, 기본 무료 심사 모델 `defaultJudgeModel()`, 합성 결과 저장/백업 보존, 합성 마크다운 XSS 이스케이프), 유틸
+- 라이브 브라우저(Chromium): 1920px 데스크톱 / 320·360·390px 모바일 QA, 콘솔 오류 0, 가로 넘침 0, mock SSE 로 비교 모드 스트리밍 E2E 확인 + `✨ 최선의 답변으로 합치기` 스트리밍·`■ 중지`·`다시 합치기`·`이 최종 답변으로 계속 →` 확인 + `⚙ API 설정` 의 `키 발급 ↗` 버튼·`☁ 동기화` 섹션·모델 선택창 왼쪽 아이콘 렌더링 확인 + **PDF 첨부**(다쪽 테스트 PDF 첨부 → 칩 파일명·용량·`N쪽` · Gemini `inlineData` vs OpenRouter `[p.N]` 텍스트 mock payload · 비교 모드 혼합 제공사 · 드래그 앤 드롭 · 15MB 초과 거부) 확인 + **📊 남은 한도**(`/api/v1/key` 응답 `used: 12, limit: 50, remaining: 38` mock · Gemini 로컬 `jai_usage_v1` 시드 · 진행 중 429 쿨다운 — 320/360/390/1920px 가로 넘침 0 · 전송 버튼·입력창 겹침 0 · 칩→모달 열림/닫힘 · 쿨다운 `M:SS` 감소 · `remaining: 0` 빨간 배지 · 401/네트워크 오류 조용한 처리) 확인
 
 ## ⚠️ 검증 범위(정직한 메모)
 
-개발/검증 환경에는 실제 유료 API 키가 없어 **실제 OpenAI·Claude·Gemini·OpenRouter 호출의 응답 품질·과금은 확인하지 못했어요.** 대신 실제 브라우저에서 `fetch` 목/합성 SSE 스트림으로 비교 모드·채팅 스트리밍 경로(요청 헤더·본문·카드 렌더링·중지·복사·계속하기)와 **답변 합성(심사 모델 스트리밍·중지·다시 합치기·최종 답변으로 계속)** 을 끝까지 검증했습니다. **PDF 첨부**는 실제 pdf.js 3.11.174로 테스트 PDF의 글자·쪽수를 뽑고, mock `fetch`로 Gemini `inlineData: application/pdf` 본문과 OpenRouter `[p.N]` 텍스트 주입을 확인했어요(실제 Gemini의 PDF 원본 인식 품질은 실제 키로 확인 필요). 키를 넣고 각 제공사의 `연결 테스트`로 실제 연결을 먼저 확인해 보세요. 순수 로직(`buildSynthesisPrompt()`·`defaultJudgeModel()`·`formatPdfPages()`·`normalizeMessages()` 등)은 QuickJS 단위 테스트로, 합성 SSE 스트리밍·중지·카드 UI·`이 최종 답변으로 계속 →` 전환·PDF 첨부 칩·가로 넘침은 라이브 브라우저 mock 스트림으로 확인했어요.
+개발/검증 환경에는 실제 유료 API 키가 없어 **실제 OpenAI·Claude·Gemini·OpenRouter 호출의 응답 품질·과금은 확인하지 못했어요.** 대신 실제 브라우저에서 `fetch` 목/합성 SSE 스트림으로 비교 모드·채팅 스트리밍 경로(요청 헤더·본문·카드 렌더링·중지·복사·계속하기)와 **답변 합성(심사 모델 스트리밍·중지·다시 합치기·최종 답변으로 계속)** 을 끝까지 검증했습니다. **PDF 첨부**는 실제 pdf.js 3.11.174로 테스트 PDF의 글자·쪽수를 뽑고, mock `fetch`로 Gemini `inlineData: application/pdf` 본문과 OpenRouter `[p.N]` 텍스트 주입을 확인했어요(실제 Gemini의 PDF 원본 인식 품질은 실제 키로 확인 필요). **📊 남은 한도**는 `/api/v1/key` 응답(`used: 12, limit: 50, remaining: 38`)을 mock `fetch`로 주입해 칩·모달·설정 섹션을 실제 Chromium에서 확인했고, **실제 OpenRouter 계정 키로의 `/api/v1/key` 실응답과 실제 Gemini 쿼터 소진은 검증 환경에 키가 없어 확인하지 못했어요.** Gemini 숫자는 설계상 이 기기에서 보낸 요청만 센 로컬 집계이며 Google의 실제 남은 한도가 아닙니다(UI에도 그대로 표기). 키를 넣고 각 제공사의 `연결 테스트`로 실제 연결을 먼저 확인해 보세요. 순수 로직(`buildSynthesisPrompt()`·`defaultJudgeModel()`·`formatPdfPages()`·`normalizeMessages()`·`parseOpenRouterKey()`·`pacificDateKey()`·`recordGeminiUsage()`·`formatCooldown()` 등)은 QuickJS 단위 테스트로, 합성 SSE 스트리밍·중지·카드 UI·`이 최종 답변으로 계속 →` 전환·PDF 첨부 칩·남은 한도 칩/모달·가로 넘침은 라이브 브라우저 mock 스트림으로 확인했어요.
 
 ☁ 동기화도 **실제 Google 계정 로그인과 Firestore 왕복(읽기/쓰기/실시간 반영)은 사용자 본인 계정이 있어야 확인**할 수 있어 검증 환경에서는 끝까지 확인하지 못했습니다. 설정 코드 파싱·경로 격리·청크 분할/재조립·토글/로그아웃 키 삭제·OFF 업로드의 원격 키 보존·첫 연결 3-way 판단·병합 로직은 QuickJS 단위 테스트로, 화면 렌더(로그인 버튼·토글·고급 규칙 블록·사이드바 상태 행)는 라이브 브라우저로 확인했어요. 실제 로그인 시 Firestore 보안 규칙이 `users/{uid}/jaeyunai/...` 를 허용하는지 확인해 주세요(권한 오류가 나면 설정에 추가할 규칙이 그대로 표시돼요).

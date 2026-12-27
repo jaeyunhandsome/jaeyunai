@@ -31,6 +31,11 @@
     synthAbort: null,
     synthRun: null,
     rateLimited: {},
+    usage: null,
+    orQuota: { status: 'idle', parsed: null, error: '', at: 0 },
+    quotaCdSig: '',
+    quotaDayKey: '',
+    quotaTimer: null,
     ticker: null,
     lastAutoSave: 0,
     renamingId: null,
@@ -82,6 +87,14 @@
     el.syncMiniDot = $('syncMiniDot');
     el.syncMiniLabel = $('syncMiniLabel');
     el.syncMiniSub = $('syncMiniSub');
+    el.quotaMiniBtn = $('quotaMiniBtn');
+    el.quotaMiniChips = $('quotaMiniChips');
+    el.quotaBar = $('quotaBar');
+    el.quotaBarChips = $('quotaBarChips');
+    el.quotaModal = $('quotaModal');
+    el.quotaCloseBtn = $('quotaCloseBtn');
+    el.quotaModalBody = $('quotaModalBody');
+    el.quotaSecBody = $('quotaSecBody');
     el.chatModelIcon = $('chatModelIcon');
     el.sbBackdrop = $('sbBackdrop');
     el.menuBtn = $('menuBtn');
@@ -238,6 +251,14 @@
       Object.keys(rl).forEach(function (k) { if (Number(rl[k]) > Date.now()) state.rateLimited[k] = Number(rl[k]); });
     }
     state.cmpSelection = state.cmpSelection.filter(function (m) { return rateLimitLeft(m.provider, m.model) <= 0; });
+    /* Gemini 이 기기 사용량(tag 퍼시픽 날짜 버킷 · 최근 7일) — 로컬 전용, 동기화·백업 제외 */
+    var rawUsage = lsGet(JAI.STORAGE.USAGE, null);
+    state.usage = JAI.Quota.normalizeUsage(rawUsage, Date.now());
+    if (rawUsage) saveUsage();
+  }
+  function saveUsage() {
+    try { return window.localStorage.setItem(JAI.STORAGE.USAGE, JSON.stringify(state.usage)); }
+    catch (e) { return false; }
   }
   function saveRateLimited() { lsSet('jai_ratelimit_v1', state.rateLimited); }
 
@@ -1416,6 +1437,8 @@
       var pe = JAI.parseError(res.status, bodyText);
       var perr = new Error(pe.summary);
       perr.status = pe.status;
+      /* OpenRouter 무료 한도는 429를 받은 뒤에도 소모됐을 수 있어 조용히 다시 확인 */
+      if (provider === 'openrouter') scheduleOrQuotaRefresh();
       throw perr;
     }
 
@@ -1461,6 +1484,10 @@
       try { reader.cancel(); } catch (e5) { /* noop */ }
       try { reader.releaseLock(); } catch (e6) { /* noop */ }
     }
+    /* Gemini 요청 1회 성공 — 이 기기 사용량에 기록(usageMetadata 토큰은 있으면 함께)
+       OpenRouter 요청 뒤에는 남은 무료 횟수를 디바운스해 다시 확인 */
+    if (provider === 'gemini') recordGeminiUsage(model, decoder.state.usage);
+    if (provider === 'openrouter') scheduleOrQuotaRefresh();
     if (streamErr) throw new Error(streamErr);
     return true;
   }
@@ -1582,6 +1609,7 @@
     if (aborted) amsg.status = 'stopped';
     else if (err) { amsg.status = 'error'; amsg.error = err.message || String(err); }
     else amsg.status = 'done';
+    if (!aborted && err && isRateLimitError(err)) markRateLimited(amsg.provider, amsg.model);
     state.chatAbort = null;
     state.chatStream = null;
     state.streaming = false;
@@ -1632,6 +1660,7 @@
       syncSelectionToSession();
       saveSettings();
     }
+    renderQuota();
   }
 
   function finishCompareResult(session, round, res, err) {
@@ -1732,6 +1761,7 @@
     if (aborted) syn.status = 'stopped';
     else if (err) { syn.status = 'error'; syn.error = err.message || String(err); }
     else syn.status = 'done';
+    if (!aborted && err && isRateLimitError(err)) markRateLimited(syn.provider, syn.model);
     state.synthAbort = null;
     state.synthRun = null;
     state.streaming = false;
@@ -1983,6 +2013,7 @@
     if (state.mode === 'chat') renderChat(); else renderCompare();
     updateComposerState();
     applySidebarState();
+    renderQuota();
   }
 
   function applySidebarState() {
@@ -2053,12 +2084,14 @@
     if (state.modelMenuOpen) closeChatModelMenu(false);
     renderProviderCards();
     fbSyncRender();
+    renderQuota();
     el.setSystemPrompt.value = state.settings.systemPrompt || '';
     el.setTempRange.value = String(state.settings.temperature);
     el.setTempOut.textContent = Number(state.settings.temperature).toFixed(1);
     setBackupMsg('', '');
     el.settingsModal.hidden = false;
     closeDrawer();
+    if (state.keys.openrouter) refreshOpenRouterQuota(false);
   }
   function closeSettings() { el.settingsModal.hidden = true; }
 
@@ -2072,6 +2105,7 @@
       renderSelectedChips();
       renderCompareRounds();
     }
+    quotaOnKeysChanged();
   }
 
   function saveProviderKey(p) {
@@ -2084,6 +2118,7 @@
     updateProviderStatus(p);
     setProvMsg(p, '저장됨 (' + JAI.keyMask(v) + '). 연결 테스트로 확인해 보세요.', 'ok');
     refreshModelViews();
+    if (p === 'openrouter') refreshOpenRouterQuota(true);
     showToast(BADGE_TEXT[p] + ' 키를 저장했어요');
   }
 
@@ -2096,6 +2131,7 @@
     updateProviderStatus(p);
     setProvMsg(p, '삭제됨. 이 브라우저에 키가 남아 있지 않아요.', 'ok');
     refreshModelViews();
+    if (p === 'openrouter') refreshOpenRouterQuota(true);
     showToast(BADGE_TEXT[p] + ' 키를 삭제했어요');
   }
 
@@ -3370,6 +3406,274 @@
     } catch (e) { /* noop */ }
   }
 
+  /* ------------------------------------------------------------ 📊 남은 한도 (Quota)
+   *  - OpenRouter: GET /api/v1/key로 실제 남은 일일 무료 횟수(data.free_model_daily_requests)를 읽는다.
+   *    키 저장 직후 · 페이지 로드 · OpenRouter 호출 뒤 디바운스(2.5s) · 30초 스로틀 · 수동 새로고침.
+   *    실패(401 · CORS · 네트워크)해도 콘솔 오류 없이 칩에 'OR 오류'만 조용히 표시.
+   *  - Gemini: 남은 한도 API가 없어 이 기기에서 보낸 요청만 센다(jai_usage_v1 · 로컬 전용).
+   *    429 쿨다운(jai_ratelimit_v1)은 M:SS 카운트다운으로 실시간 갱신. */
+  var QUOTA = JAI.Quota;
+  var OR_QUOTA_MIN_GAP = 30000;
+  var OR_QUOTA_DEBOUNCE = 2500;
+  var orQuotaInflight = null;
+  var orQuotaLastAt = 0;
+  var orQuotaTimer = null;
+
+  function quotaInput() {
+    return { keys: state.keys, usage: state.usage, rateLimited: state.rateLimited, orQuota: state.orQuota, now: Date.now() };
+  }
+  function fmtClock(ms) {
+    var d = new Date(ms);
+    var p2 = function (n) { return n < 10 ? '0' + n : String(n); };
+    return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds());
+  }
+  function quotaChipHtml(c) {
+    var cls = 'q-chip' + (c.tone ? ' ' + c.tone : '');
+    var title = esc(c.title || '');
+    if (c.id === 'cooldown') {
+      return '<span class="' + cls + '" data-quota-until="' + esc(String(c.until || 0)) + '" title="' + title + '">' +
+        esc(c.prefix || '') + '<span class="q-cd-num">' + esc(c.cdText || '') + '</span></span>';
+    }
+    return '<span class="' + cls + '" title="' + title + '">' + esc(c.text) + '</span>';
+  }
+
+  /* 사이드바 하단 칩(PC) + 입력창 위 얇은 바(모바일) — 키가 없으면 둘 다 숨김 */
+  function renderQuotaChips() {
+    var chips = QUOTA.chipModel(quotaInput());
+    var html = '';
+    chips.forEach(function (c) { html += quotaChipHtml(c); });
+    var tip = '남은 한도 — ' + chips.map(function (c) { return c.text; }).join(' · ') + ' (눌러서 자세히)';
+    var any = chips.length > 0;
+    if (el.quotaMiniChips) el.quotaMiniChips.innerHTML = html;
+    if (el.quotaMiniBtn) {
+      el.quotaMiniBtn.hidden = !any;
+      el.quotaMiniBtn.title = any ? tip : '남은 한도';
+    }
+    if (el.quotaBarChips) el.quotaBarChips.innerHTML = html;
+    if (el.quotaBar) {
+      el.quotaBar.hidden = !any;
+      el.quotaBar.title = any ? tip : '남은 한도';
+    }
+    return chips;
+  }
+
+  /* 상세 패널 HTML — 모달(#quotaModalBody)과 ⚙ API 설정(#quotaSecBody) 공용 */
+  function quotaDetailHtml() {
+    var now = Date.now();
+    var hasOr = !!state.keys.openrouter;
+    var hasGem = !!state.keys.gemini;
+    var or = state.orQuota || { status: 'idle' };
+    var cds = QUOTA.activeCooldowns(state.rateLimited, now);
+    if (!hasOr && !hasGem && !cds.length) {
+      return '<p class="hint quota-quiet">📊 API 키를 넣으면 OpenRouter 실제 남은 횟수와 Gemini 이 기기 사용량을 여기서 보여 줘요.</p>';
+    }
+    var html = '';
+    var actions = [];
+    if (hasOr) actions.push('<button type="button" class="btn sm" data-quota-refresh="1">🔄 새로고침</button>');
+    if (hasGem) actions.push('<a class="key-issue" href="' + QUOTA.AI_STUDIO_USAGE_URL + '" target="_blank" rel="noopener noreferrer">AI Studio 사용량 ↗</a>');
+    if (hasOr) actions.push('<a class="key-issue" href="' + QUOTA.OPENROUTER_ACTIVITY_URL + '" target="_blank" rel="noopener noreferrer">OpenRouter 대시보드 ↗</a>');
+    if (actions.length) html += '<div class="quota-actions">' + actions.join('') + '</div>';
+
+    if (hasOr) {
+      var body = '';
+      var tag = '<span class="quota-tag on">실제 서버 한도</span>';
+      var p = or.parsed;
+      if (or.status === 'loading') {
+        tag = '<span class="quota-tag">확인 중…</span>';
+        body = '<p class="hint">OpenRouter 남은 한도 확인 중…</p>';
+      } else if (or.status === 'error') {
+        tag = '<span class="quota-tag warn">불러오기 실패</span>';
+        body = '<p class="quota-err">' + esc(or.error || 'OpenRouter 한도를 불러오지 못했어요') + '</p>' +
+          '<p class="hint">인터넷 연결·CORS 차단 또는 키 권한을 확인하세요. 다른 기능은 그대로 동작해요.</p>';
+      } else if (or.status === 'ok' && p && p.ok) {
+        var tone = QUOTA.quotaChipTone(p);
+        if (tone === 'bad') tag = '<span class="quota-tag bad">오늘 모두 사용</span>';
+        else if (tone === 'warn') tag = '<span class="quota-tag warn">거의 다 씀</span>';
+        if (p.free && p.free.remaining !== null && p.free.limit !== null && p.free.limit > 0) {
+          var pct = Math.max(0, Math.min(100, Math.round((p.free.remaining / p.free.limit) * 100)));
+          var usedN = p.free.used !== null ? p.free.used : Math.max(0, p.free.limit - p.free.remaining);
+          body += '<div class="quota-big">오늘 무료 남은 횟수 <b class="' + tone + '">' + p.free.remaining + '</b> / ' + p.free.limit + '회 <span class="muted">· 사용 ' + usedN + '회</span></div>' +
+            '<div class="quota-meter' + (tone ? ' ' + tone : '') + '" role="img" aria-label="남은 비율 ' + pct + '%"><span style="width:' + pct + '%"></span></div>' +
+            '<p class="hint">' + esc(QUOTA.OR_FREE_RESET_LABEL) + ' · 무료 모델(openrouter/free · :free) 요청 기준</p>';
+          if (p.exhausted) body += '<p class="quota-err">오늘 무료 횟수를 모두 썼어요 — ' + esc(QUOTA.OR_FREE_RESET_LABEL) + '. 유료 크레딧이 있으면 유료 모델은 계속 쓸 수 있어요.</p>';
+        } else if (p.free && p.free.remaining !== null) {
+          body += '<div class="quota-big">오늘 무료 남은 횟수 <b class="' + tone + '">' + p.free.remaining + '</b>회</div>';
+        } else {
+          body += '<p class="hint">이 키는 일일 무료 횟수 정보를 주지 않았어요 (무료 한도 면제 또는 유료 전용 키일 수 있어요).</p>';
+        }
+        if (p.limitRemaining !== null) {
+          body += '<p class="quota-line">이 키의 결제 한도 잔액 <b>' + esc(QUOTA.fmtUsd(p.limitRemaining)) + '</b>' +
+            (p.limit !== null ? ' / 한도 ' + esc(QUOTA.fmtUsd(p.limit)) : '') +
+            (p.usage !== null ? ' · 사용 ' + esc(QUOTA.fmtUsd(p.usage)) : '') +
+            (p.limitRemaining <= 0 ? ' <span class="quota-err">— 한도를 다 썼어요</span>' : '') + '</p>';
+        }
+        body += '<p class="hint">' + esc(QUOTA.OR_QUOTA_NOTE) + '</p>';
+        if (or.at) body += '<p class="hint">마지막 확인 ' + esc(fmtClock(or.at)) + '</p>';
+      } else {
+        tag = '<span class="quota-tag">대기 중</span>';
+        body = '<p class="hint">남은 한도를 아직 불러오지 않았어요. 새로고침을 눌러 주세요.</p>';
+      }
+      html += '<div class="quota-item" data-quota-item="openrouter">' +
+        '<div class="quota-item-head"><span class="quota-name">' + JAI.providerIconSvg('openrouter', 15) + 'OpenRouter</span>' + tag + '</div>' + body + '</div>';
+    }
+
+    if (hasGem) {
+      var g = QUOTA.geminiToday(state.usage, now);
+      var gb = '';
+      gb += '<div class="quota-big">오늘 이 기기 요청 <b>' + g.requests + '</b>회' +
+        (g.tokens > 0 ? ' <span class="muted">· 누적 ' + QUOTA.fmtCount(g.tokens) + '토큰</span>' : '') + '</div>';
+      if (g.models.length) {
+        gb += '<div class="quota-models">' + g.models.map(function (m) {
+          return '<div class="quota-model-row"><code>' + esc(m.model) + '</code><span>' + m.requests + '회' +
+            (m.tokens > 0 ? ' · ' + QUOTA.fmtCount(m.tokens) + '토큰' : '') + '</span></div>';
+        }).join('') + '</div>';
+      } else {
+        gb += '<p class="hint">오늘(태평양 시간 ' + esc(g.date) + ') 이 기기에서 보낸 Gemini 요청이 아직 없어요.</p>';
+      }
+      gb += '<p class="hint">태평양 시간(PT) 자정에 초기화 · <b>이 기기 집계 · 다른 앱 사용분 미포함</b></p>';
+      gb += '<p class="hint">' + esc(QUOTA.HONEST_GEMINI_NOTE) + '</p>';
+      html += '<div class="quota-item" data-quota-item="gemini">' +
+        '<div class="quota-item-head"><span class="quota-name">' + JAI.providerIconSvg('gemini', 15) + 'Google Gemini</span><span class="quota-tag on">이 기기 집계</span></div>' + gb + '</div>';
+    }
+
+    if (cds.length) {
+      html += '<div class="quota-item" data-quota-item="cooldown">' +
+        '<div class="quota-item-head"><span class="quota-name">⏳ 429 쿨다운</span><span class="quota-tag warn">' + cds.length + '개 진행 중</span></div>' +
+        cds.map(function (c) {
+          return '<div class="quota-cd-row"><span class="quota-cd-model">' + esc((BADGE_TEXT[c.provider] || c.provider) + ' · ' + c.model) + '</span>' +
+            '<span class="quota-cd-left" data-quota-until="' + c.until + '"><span class="q-cd-num">' + esc(c.left) + '</span> 남음</span></div>';
+        }).join('') +
+        '<p class="hint">429(요청 한도)를 받은 모델은 비교 선택에서 자동 제외되고 10분 동안 쿨다운돼요. 이 타이머는 이 사이트가 429를 받았을 때 시작되는 참고용이에요.</p></div>';
+    }
+    return html;
+  }
+
+  function renderQuota() {
+    if (!el.quotaMiniBtn) return;
+    var now = Date.now();
+    var changed = false;
+    Object.keys(state.rateLimited).forEach(function (k) {
+      if (!(Number(state.rateLimited[k]) > now)) { delete state.rateLimited[k]; changed = true; }
+    });
+    if (changed) saveRateLimited();
+    renderQuotaChips();
+    var cds = QUOTA.activeCooldowns(state.rateLimited, now);
+    state.quotaCdSig = cds.map(function (c) { return c.key + '@' + c.until; }).join(',');
+    state.quotaDayKey = QUOTA.pacificDateKey(now);
+    var detail = quotaDetailHtml();
+    if (el.quotaModalBody) el.quotaModalBody.innerHTML = detail;
+    if (el.quotaSecBody) el.quotaSecBody.innerHTML = detail;
+    if (cds.length) {
+      if (!state.quotaTimer) state.quotaTimer = setInterval(quotaTick, 1000);
+    } else if (state.quotaTimer) {
+      clearInterval(state.quotaTimer);
+      state.quotaTimer = null;
+    }
+  }
+
+  /* 1초마다: 진행 중인 429 쿨다운 숫자만 갱신, 구성이 바뀌면 전체 다시 그림 */
+  function quotaTick() {
+    var now = Date.now();
+    var cds = QUOTA.activeCooldowns(state.rateLimited, now);
+    var sig = cds.map(function (c) { return c.key + '@' + c.until; }).join(',');
+    if (!cds.length || sig !== state.quotaCdSig) { renderQuota(); return; }
+    var nodes = document.querySelectorAll('[data-quota-until]');
+    for (var i = 0; i < nodes.length; i++) {
+      var until = Number(nodes[i].getAttribute('data-quota-until')) || 0;
+      var num = nodes[i].querySelector('.q-cd-num');
+      if (num) num.textContent = QUOTA.formatCooldown(until - now);
+    }
+  }
+
+  function recordGeminiUsage(model, usage) {
+    state.usage = QUOTA.recordGeminiUsage(state.usage, { model: model, at: Date.now(), usage: usage || null });
+    saveUsage();
+    renderQuota();
+  }
+
+  /* OpenRouter 실제 남은 한도 — force=false면 30초 스로틀, 진행 중 요청은 재사용 */
+  function refreshOpenRouterQuota(force) {
+    var key = state.keys.openrouter || '';
+    if (!key) {
+      state.orQuota = { status: 'idle', parsed: null, error: '', at: 0 };
+      orQuotaInflight = null;
+      renderQuota();
+      return Promise.resolve(false);
+    }
+    var now = Date.now();
+    if (!force && now - orQuotaLastAt < OR_QUOTA_MIN_GAP) return Promise.resolve(false);
+    if (orQuotaInflight) return orQuotaInflight;
+    orQuotaLastAt = now;
+    var prev = state.orQuota;
+    state.orQuota = { status: 'loading', parsed: prev && prev.status === 'ok' ? prev.parsed : null, error: '', at: prev ? prev.at : 0 };
+    renderQuota();
+    var req = QUOTA.openRouterQuotaRequest(key);
+    var p = fetch(req.url, { method: req.method, headers: req.headers }).then(function (res) {
+      return res.text().then(function (txt) {
+        if (state.keys.openrouter !== key) return false;
+        if (!res.ok) {
+          var pe = JAI.parseError(res.status, txt);
+          state.orQuota = { status: 'error', parsed: null, error: pe.summary, at: Date.now() };
+          return false;
+        }
+        var json = null;
+        try { json = JSON.parse(txt); } catch (e) { json = null; }
+        var parsed = QUOTA.parseOpenRouterKey(json);
+        if (!parsed.ok) {
+          state.orQuota = { status: 'error', parsed: null, error: parsed.error || '응답을 이해하지 못했어요', at: Date.now() };
+          return false;
+        }
+        state.orQuota = { status: 'ok', parsed: parsed, error: '', at: Date.now() };
+        return true;
+      });
+    }, function () {
+      if (state.keys.openrouter !== key) return false;
+      state.orQuota = { status: 'error', parsed: null, error: '네트워크 오류 · CORS 차단 또는 인터넷 연결을 확인하세요', at: Date.now() };
+      return false;
+    }).then(function (ok) {
+      orQuotaInflight = null;
+      orQuotaLastAt = Date.now();
+      renderQuota();
+      return ok;
+    });
+    orQuotaInflight = p;
+    return p;
+  }
+
+  /* OpenRouter 호출 직후 디바운스(2.5초) — 무료 일일 횟수가 하나 줄었을 수 있어 조용히 다시 읽는다 */
+  function scheduleOrQuotaRefresh() {
+    if (!state.keys.openrouter) return;
+    if (orQuotaTimer) clearTimeout(orQuotaTimer);
+    orQuotaTimer = setTimeout(function () { orQuotaTimer = null; refreshOpenRouterQuota(false); }, OR_QUOTA_DEBOUNCE);
+  }
+
+  /* 키 구성이 바뀌었을 때(저장·삭제·동기화 반영) — 칩/상세 다시 그리고, OR 키가 새로 있으면 한 번 읽는다 */
+  function quotaOnKeysChanged() {
+    if (!state.keys.openrouter) {
+      if (state.orQuota.status !== 'idle') state.orQuota = { status: 'idle', parsed: null, error: '', at: 0 };
+      renderQuota();
+      return;
+    }
+    renderQuota();
+    if (state.orQuota.status === 'idle') refreshOpenRouterQuota(false);
+  }
+
+  function openQuotaModal() {
+    if (!el.quotaModal) return;
+    if (el.settingsModal && !el.settingsModal.hidden) closeSettings();
+    renderQuota();
+    el.quotaModal.hidden = false;
+    if (el.quotaMiniBtn) el.quotaMiniBtn.setAttribute('aria-expanded', 'true');
+    if (el.quotaBar) el.quotaBar.setAttribute('aria-expanded', 'true');
+    if (state.keys.openrouter) refreshOpenRouterQuota(false);
+  }
+  function closeQuotaModal() {
+    if (!el.quotaModal || el.quotaModal.hidden) return;
+    el.quotaModal.hidden = true;
+    if (el.quotaMiniBtn) el.quotaMiniBtn.setAttribute('aria-expanded', 'false');
+    if (el.quotaBar) el.quotaBar.setAttribute('aria-expanded', 'false');
+  }
+
   /* ------------------------------------------------------------ 이벤트 */
   function bindEvents() {
     el.modeChatBtn.addEventListener('click', function () { setMode('chat'); });
@@ -3400,6 +3704,27 @@
 
     el.settingsBtn.addEventListener('click', openSettings);
     el.trashBtn.addEventListener('click', openTrash);
+
+    /* 📊 남은 한도 — 칩/모바일 바 → 상세 모달, 새로고침(이벤트 위임), 탭 복귀 시 재확인 */
+    if (el.quotaMiniBtn) el.quotaMiniBtn.addEventListener('click', openQuotaModal);
+    if (el.quotaBar) el.quotaBar.addEventListener('click', openQuotaModal);
+    if (el.quotaCloseBtn) el.quotaCloseBtn.addEventListener('click', closeQuotaModal);
+    if (el.quotaModal) el.quotaModal.addEventListener('click', function (e) { if (e.target === el.quotaModal) closeQuotaModal(); });
+    document.addEventListener('click', function (e) {
+      var qbtn = e.target && e.target.closest ? e.target.closest('[data-quota-refresh]') : null;
+      if (!qbtn) return;
+      refreshOpenRouterQuota(true).then(function () {
+        if (state.orQuota.status === 'error') showToast('OpenRouter 한도를 불러오지 못했어요 · ' + state.orQuota.error, { ms: 4500 });
+        else if (state.orQuota.status === 'ok') showToast('남은 한도를 새로고침했어요', { ms: 2200 });
+      });
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && state.keys.openrouter && Date.now() - orQuotaLastAt > OR_QUOTA_MIN_GAP) refreshOpenRouterQuota(false);
+    });
+    /* 태평양 시간 자정이 지나면 '오늘' 칩을 새 날짜로 다시 그림 */
+    setInterval(function () {
+      if (state.quotaDayKey && QUOTA.pacificDateKey(Date.now()) !== state.quotaDayKey) renderQuota();
+    }, 60000);
 
     /* ☁ 동기화 — 사이드바 상태 행 · 설정 모달 버튼 */
     el.syncMiniBtn.addEventListener('click', function () {
@@ -3945,6 +4270,7 @@
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
       if (state.modelMenuOpen) { closeChatModelMenu(true); return; }
+      if (el.quotaModal && !el.quotaModal.hidden) { closeQuotaModal(); return; }
       if (!el.settingsModal.hidden) { closeSettings(); return; }
       if (!el.trashModal.hidden) { closeTrash(); return; }
       if (state.editingMsgId) { state.editingMsgId = null; renderChatMessages(); return; }
@@ -3999,6 +4325,8 @@
     renderAll();
     registerSW();
     fbSyncInit();
+    renderQuota();
+    refreshOpenRouterQuota(false);
     window.JAI_APP_READY = true;
   }
 
