@@ -28,7 +28,7 @@
   var ANTHROPIC_VERSION = '2026-10-21';
   var ANTHROPIC_MAX_TOKENS = 16384;
 
-  var PROVIDER_IDS = ['openrouter', 'gemini', 'openai', 'anthropic'];
+  var PROVIDER_IDS = ['openrouter', 'gemini', 'openai', 'anthropic', 'ollama'];
 
   var PROVIDERS = {
     openrouter: {
@@ -116,6 +116,26 @@
         { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
         { id: 'claude-fable-5-2', label: 'Claude Fable 5.2' }
       ]
+    },
+    ollama: {
+      id: 'ollama',
+      label: 'Ollama (로컬)',
+      short: 'OL',
+      badge: 'ollama',
+      desc: '내 PC에서 무료·오프라인 추론 — 인터넷·API 키 불필요',
+      defaultModel: 'qwen2.5-coder:7b',
+      keyPlaceholder: 'http://127.0.0.1:11434 (비워두면 기본값)',
+      keyUrl: 'https://ollama.com/download',
+      keyUrlLabel: 'ollama.com/download',
+      note: '무료·완전 오프라인: Ollama 설치 후 `ollama pull qwen2.5-coder:7b`, 실행 시 `OLLAMA_ORIGINS=https://jaeyunhandsome.github.io` 로 웹 사이트에서의 접근을 허용하세요. 키 칸은 선택 사항이며 로컬 주소(기본 http://127.0.0.1:11434)를 넣을 수 있어요.',
+      presets: [
+        { id: 'qwen2.5-coder:7b', label: 'Qwen2.5 Coder 7B', tag: '코딩 추천' },
+        { id: 'qwen2.5-coder:3b', label: 'Qwen2.5 Coder 3B', tag: '가벼움' },
+        { id: 'llama3.2:3b', label: 'Llama 3.2 3B' },
+        { id: 'gemma3:4b', label: 'Gemma 3 4B (비전)' },
+        { id: 'deepseek-r1:8b', label: 'DeepSeek R1 8B' },
+        { id: 'codellama:7b', label: 'CodeLlama 7B' }
+      ]
     }
   };
 
@@ -132,7 +152,7 @@
   function isFreeModel(provider, model, meta) {
     var p = String(provider == null ? '' : provider).toLowerCase();
     var m = String(model == null ? '' : model);
-    if (p === 'gemini') return true;
+    if (p === 'gemini' || p === 'ollama') return true;
     if (p !== 'openrouter') return false;
     if (m === 'openrouter/free' || /:free$/i.test(m)) return true;
     if (meta && typeof meta === 'object') {
@@ -250,6 +270,7 @@
   function allowsTemperature(provider, model) {
     var m = String(model || '').toLowerCase();
     if (provider === 'anthropic') return false;
+    if (provider === 'ollama') return true;
     if (provider === 'gemini') return !/gemini-(3\.[5-9]|[4-9])(?![0-9])/.test(m);
     if (provider === 'openai') return !/^(gpt-6|gpt-5|o[1-9])/.test(m);
     if (provider === 'openrouter') {
@@ -268,6 +289,7 @@
     if (provider === 'gemini') return !/embedding|imagen|veo|tts|audio|live/.test(m);
     if (provider === 'anthropic') return /claude/.test(m);
     if (provider === 'openai') return /gpt-4|gpt-5|gpt-6|o[134]|chatgpt/.test(m);
+    if (provider === 'ollama') return /llava|vision|gemma3|qwen2\.5vl|moondream/i.test(m);
     if (provider === 'openrouter') {
       if (/lyria|guard/.test(m)) return false;
       if (/^upstage\/solar/.test(m)) return false;
@@ -380,6 +402,18 @@
     var withTemp = allowsTemperature(provider, model);
     var temp = clampTemp(opts.temperature);
 
+    if (provider === 'ollama') {
+      var base = String(key || 'http://127.0.0.1:11434').trim().replace(/\/+$/, '');
+      var oh = { 'Content-Type': 'application/json' };
+      if (/^https?:\/\//i.test(base) && base !== 'http://127.0.0.1:11434' && base !== 'http://localhost:11434') oh['Authorization'] = 'Bearer ollama';
+      var omsgs = [];
+      if (system) omsgs.push({ role: 'system', content: system });
+      conv.forEach(function (m) { omsgs.push({ role: m.role, content: openaiContent(m) }); });
+      var obody = { model: model, messages: omsgs, stream: stream };
+      if (withTemp) obody.temperature = temp;
+      return { url: base + '/v1/chat/completions', method: 'POST', headers: oh, body: obody };
+    }
+
     if (provider === 'openrouter' || provider === 'openai') {
       var isOR = provider === 'openrouter';
       var headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key };
@@ -447,6 +481,10 @@
     opts = opts || {};
     var test = !!opts.test;
     var k = String(key || '');
+    if (provider === 'ollama') {
+      var ob = (k || 'http://127.0.0.1:11434').trim().replace(/\/+$/, '');
+      return { url: ob + '/v1/models', method: 'GET', headers: {} };
+    }
     if (provider === 'openrouter') {
       var h = { 'Authorization': 'Bearer ' + k, 'HTTP-Referer': 'https://jaeyunhandsome.github.io/jaeyunai/', 'X-Title': 'JaeyunAI' };
       return {
@@ -524,6 +562,11 @@
         if (!m || !m.id) return;
         if (openaiChatish(m.id)) add(m.id, m.id, '');
       });
+    } else if (provider === 'ollama') {
+      (json.data || []).forEach(function (m) {
+        if (!m || !m.id) return;
+        add(m.id, m.id, '무료 · 로컬', true);
+      });
     } else if (provider === 'gemini') {
       (json.models || []).forEach(function (m) {
         if (!geminiChatish(m)) return;
@@ -591,7 +634,7 @@
     }
 
     function handleData(data) {
-      if (provider === 'openai' || provider === 'openrouter') {
+      if (provider === 'openai' || provider === 'openrouter' || provider === 'ollama') {
         var trimmed = data.trim();
         if (trimmed === '[DONE]') { state.done = true; return [{ type: 'done' }]; }
         var obj;
@@ -1152,7 +1195,8 @@
     qwen: '#a78bfa',
     mistral: '#fb923c',
     xai: '#e5e7eb',
-    openrouter: '#2dd4bf'
+    openrouter: '#2dd4bf',
+    ollama: '#a3e635'
   };
 
   /* 모델 ID 우선으로 브랜드 판별: 'deepseek/deepseek-v4.1-flash' → deepseek,
@@ -1191,6 +1235,7 @@
     if (p === 'openai') return 'openai';
     if (p === 'gemini') return 'gemini';
     if (p === 'anthropic') return 'anthropic';
+    if (p === 'ollama') return 'ollama';
     return '';
   }
 
@@ -1249,6 +1294,11 @@
     if (brand === 'xai') {
       /* 플랫 슬래시 X — 단색 #e5e7eb */
       return '<path d="M4.6 4.6 19.4 19.4M19.4 4.6 4.6 19.4" fill="none" stroke="#e5e7eb" stroke-width="2.6" stroke-linecap="round"/>';
+    }
+    if (brand === 'ollama') {
+      /* 플랫 래마 실루엣 — 단색 #a3e635 */
+      return '<path d="M5 9.5C5 6.5 7.2 4.8 9.7 4.8c1.5 0 2.1.8 2.3 1.7.2-.9.8-1.7 2.3-1.7 2.5 0 4.7 1.7 4.7 4.7 0 1.8-.7 3.1-1.8 4.2.8 1.4.7 3.3-.7 4.4-1.1.9-2.6.9-3.7.1-.6.4-1.4.6-2.1.6s-1.5-.2-2.1-.6c-1.1.8-2.6.8-3.7-.1-1.4-1.1-1.5-3-.7-4.4C5.7 12.6 5 11.3 5 9.5Z" fill="none" stroke="#a3e635" stroke-width="1.9" stroke-linejoin="round"/>' +
+        '<circle cx="9.6" cy="11.2" r="1" fill="#a3e635"/><circle cx="14.4" cy="11.2" r="1" fill="#a3e635"/>';
     }
     return '';
   }
