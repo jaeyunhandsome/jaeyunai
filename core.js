@@ -54,7 +54,7 @@
         { id: 'openrouter/auto', label: 'openrouter/auto', tag: '자동' },
         { id: 'openai/gpt-6.3-astra', label: 'OpenAI GPT-6.3 Astra' },
         { id: 'anthropic/claude-sonnet-5.6', label: 'Claude Sonnet 5.6' },
-        { id: 'google/gemini-4-neon', label: 'Gemini 4\u00A0Neon' },
+        { id: 'google/gemini-4-neon', label: 'Gemini\u00A04\u00A0Neon' },
         { id: 'deepseek/deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash' },
         { id: 'meta-llama/llama-4-maverick', label: 'Llama 4 Maverick' },
         { id: 'upstage/solar-pro4', label: 'Solar Pro 4' },
@@ -81,7 +81,7 @@
         { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash‑Lite', tag: '기본' },
         { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
         { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
-        { id: 'gemini-4-neon', label: 'Gemini 4\u00A0Neon' },
+        { id: 'gemini-4-neon', label: 'Gemini\u00A04\u00A0Neon' },
         { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
         { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon' },
         { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash‑Lite' }

@@ -497,6 +497,13 @@
     el.modeCompareBtn.classList.toggle('active', state.mode === 'compare');
     el.modeChatBtn.setAttribute('aria-selected', state.mode === 'chat' ? 'true' : 'false');
     el.modeCompareBtn.setAttribute('aria-selected', state.mode === 'compare' ? 'true' : 'false');
+    var newLabel = state.mode === 'chat' ? '새 대화' : '새 비교';
+    var sbLabel = el.newSessionBtn.querySelector('span');
+    if (sbLabel) sbLabel.textContent = newLabel;
+    var topLabel = el.topNewBtn.querySelector('.top-new-label');
+    if (topLabel) topLabel.textContent = newLabel;
+    el.topNewBtn.setAttribute('aria-label', newLabel);
+    el.topNewBtn.title = newLabel;
 
     var inMode = state.sessions.filter(function (s) { return s.mode === state.mode; })
       .sort(function (a, b) {
@@ -870,7 +877,7 @@
       }
     },
     {
-      id: 'or3', label: 'OpenRouter 1키로 3사 비교', sub: 'GPT-6.3 Astra · Claude Sonnet 5.6 · Gemini 4\u00A0Neon · 유료',
+      id: 'or3', label: 'OpenRouter 1키로 3사 비교', sub: 'GPT-6.3 Astra · Claude Sonnet 5.6 · Gemini\u00A04\u00A0Neon · 유료',
       build: function () {
         return [
           { provider: 'openrouter', model: 'openai/gpt-6.3-astra' },
