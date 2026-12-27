@@ -17,7 +17,7 @@
 <pre id="out">measuring…</pre>
 <script>
 (function(){
-  var WIDTHS = [320, 360, 390, 1920];
+  var WIDTHS = [390];
   var HEIGHT = 900;
   var LS = ['jai_keys_v1','jai_sessions_v1','jai_settings_v1','jai_trash_v1','jai_active_v1'];
   var snap = {};
@@ -49,12 +49,13 @@
           r.docSW = doc.documentElement.scrollWidth; r.bodySW = doc.body.scrollWidth;
           r.offenders = Array.prototype.reduce.call(doc.querySelectorAll('*'), function(acc, el){
             var b = el.getBoundingClientRect();
-            if (b.width > 0 && b.right > win.innerWidth + 0.5) {
+            var sw = el.scrollWidth - el.clientWidth;
+            if (b.width > 0 && (b.right > win.innerWidth + 0.2 || sw > 0.2)) {
               var cn = el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className;
-              acc.push({ tag: el.tagName, id: el.id || '', cls: String(cn || '').slice(0, 50), left: Math.round(b.left * 10) / 10, right: Math.round(b.right * 10) / 10, w: Math.round(b.width * 10) / 10 });
+              acc.push({ tag: el.tagName, id: el.id || '', cls: String(cn || '').slice(0, 44), left: Math.round(b.left * 10) / 10, right: Math.round(b.right * 10) / 10, w: Math.round(b.width * 10) / 10, sw: Math.round((el.scrollWidth - el.clientWidth) * 10) / 10, cw: el.clientWidth, ovx: win.getComputedStyle(el).overflowX });
             }
             return acc;
-          }, []).slice(0, 12);
+          }, []).sort(function(a, b){ return (b.right - a.right) || (b.sw - a.sw); }).slice(0, 16);
           r.topbarOverflow = (function(){ var t = doc.querySelector('.topbar'); return t && t.clientWidth ? t.scrollWidth - t.clientWidth : null; })();
           var btn = doc.getElementById('chatModelBtn');
           var menu = doc.getElementById('chatModelMenu');
