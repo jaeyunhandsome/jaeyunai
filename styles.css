@@ -111,7 +111,11 @@ body.sb-drawer-open .sb-backdrop { display: block; }
 .sess-act {
   flex: 0 0 auto; width: 24px; height: 24px; border-radius: 7px; border: 0;
   background: transparent; color: var(--dim); cursor: pointer; font-size: 12px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; padding: 0;
 }
+.sess-act.on { color: var(--accent); }
+.sess-svg { display: block; flex: 0 0 auto; }
+.sess-group { display: flex; align-items: center; gap: 5px; }
 .sess-act:hover { background: rgba(255, 255, 255, .07); color: var(--text); }
 .sess-rename {
   flex: 1 1 auto; min-width: 0; width: 100%; padding: 3px 6px; border-radius: 7px;
@@ -162,6 +166,8 @@ body.sb-drawer-open .sb-backdrop { display: block; }
 .top-mode-ic { flex: 0 0 auto; }
 .top-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top-actions { flex: 0 1 auto; display: flex; align-items: center; gap: 5px; min-width: 0; }
+.md-btn { gap: 6px; padding-left: 11px; padding-right: 11px; }
+.md-btn-ic { display: inline-flex; align-items: center; justify-content: center; line-height: 1; font-size: 12px; }
 .model-select-wrap { position: relative; min-width: 0; max-width: min(300px, 44vw); display: flex; align-items: center; gap: 6px; }
 .model-ic { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; color: var(--muted); }
 .model-ic:empty { display: none; }
@@ -801,9 +807,12 @@ body.mode-compare .attach-row { max-width: 1200px; }
 
 /* ───────────────────────── 좁은 화면 ───────────────────────── */
 @media (max-width: 599px) {
-  .top-new { width: 32px; padding: 0; height: 32px; font-size: 0; }
-  .top-new::before { content: "＋"; font-size: 16px; }
-  .model-select-wrap { max-width: 42vw; }
+  .topbar { gap: 4px; padding: 0 8px; }
+  .top-new { width: 32px; padding: 0; height: 32px; font-size: 15px; }
+  .top-new-label, .md-btn-label { display: none; }
+  .md-btn { width: 32px; height: 32px; padding: 0; }
+  .model-select-wrap { max-width: 32vw; }
+  .top-title { font-size: 14px; }
   .model-menu { position: fixed; top: 60px; left: 10px; right: 10px; width: auto; max-width: none; max-height: 62vh; }
   .welcome { padding-top: 20px; }
   .welcome-title { font-size: 21px; }
