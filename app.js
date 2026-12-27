@@ -201,7 +201,7 @@
   function saveSettings() {
     state.settings.cmpSelection = state.cmpSelection.slice();
     if (lsSet(JAI.STORAGE.SETTINGS, state.settings)) fbSyncOnLocalWrite(JAI.STORAGE.SETTINGS);
-    else showToast('저장 공간이 부족해 설정을 저장하지 못했어요. ⚙ API 설정에서 저장 공간을 확인해 주세요.');
+    else showToast('저장 공간이 부족해 설정을 저장하지 못했어요. API 설정에서 저장 공간을 확인해 주세요.');
   }
   function saveActive() { lsSet(JAI.STORAGE.ACTIVE, state.active); }
   function saveTrash() {
@@ -255,7 +255,7 @@
     var r = currentStorageReport();
     if (r.pct >= 70) {
       state.storageWarned = true;
-      showToast('💾 저장 공간이 ' + r.pct + '% 찼어요 (' + JAI.fmtBytes(r.total) + '). ⚙ API 설정 → 저장 공간에서 정리할 수 있어요.', { ms: 5500 });
+      showToast('저장 공간이 ' + r.pct + '% 찼어요 (' + JAI.fmtBytes(r.total) + '). API 설정 → 저장 공간에서 정리할 수 있어요.', { ms: 5500 });
     }
   }
   function cleanImageOriginals() {
@@ -408,12 +408,12 @@
   function updateTopbar() {
     var s = currentSession();
     el.topTitle.textContent = s ? s.title : (state.mode === 'chat' ? '새 대화' : '새 비교');
-    el.topModeIcon.textContent = state.mode === 'chat' ? '💬' : '⚖';
+    el.topModeIcon.innerHTML = icon(state.mode === 'chat' ? 'chat' : 'scale', 16);
   }
 
   function sessionItemHtml(s, active) {
     var renaming = state.renamingId === s.id;
-    var ic = s.mode === 'chat' ? '💬' : '⚖';
+    var ic = icon(s.mode === 'chat' ? 'chat' : 'scale', 15);
     var sub;
     if (s.mode === 'chat') sub = ((s.model && s.model.model) ? s.model.model : '모델 없음') + ' · ' + fmtTime(s.updatedAt);
     else {
@@ -438,17 +438,59 @@
   }
 
 
-  /* 사이드바 액션 아이콘 — 선형 SVG로 통일 (컬러 이모지 혼용 제거) */
-  function sessIcon(name) {
+  /* 선형 SVG 아이콘 — 유니코드 기호·컬러 이모지 혼용 제거 (폰트 환경에서 빈 칸 방지) */
+  function icon(name, size) {
     var paths = {
-      pin: '<path d="M12 17v5"/><path d="M9 3h6l1 7 3 3H5l3-3z"/>',
-      tag: '<path d="M12 2H2v10l9.3 9.3a1 1 0 0 0 1.4 0l8.6-8.6a1 1 0 0 0 0-1.4z"/><circle cx="7" cy="7" r="1.4"/>',
-      edit: '<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>',
+      menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+      panel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+      chat: '<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/>',
+      scale: '<path d="M12 3v18M8 21h8M12 6H5m7 0h7"/><path d="M5 6l-2.5 6a3.5 3.5 0 0 0 5 0zM19 6l-2.5 6a3.5 3.5 0 0 0 5 0z"/>',
+      plus: '<path d="M12 5v14M5 12h14"/>',
+      trophy: '<path d="M8 21h8M12 17v4M7 4h10v6a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4h1M17 6h3a2 2 0 0 1-2 4h-1"/>',
+      book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
       trash: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/>',
+      cloud: '<path d="M17.5 19a4.5 4.5 0 0 0 .4-9A7 7 0 0 0 4.3 12 3.5 3.5 0 0 0 6 19z"/>',
+      chart: '<path d="M3 3v18h18"/><path d="M8 17V9M13 17V5M18 17v-7"/>',
+      gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.9 2.9l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.9-2.9l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.9-2.9l.1.1a1.7 1.7 0 0 0 1.9.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.9 2.9l-.1.1a1.7 1.7 0 0 0-.3 1.9v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.4 1z"/>',
+      chevD: '<path d="m6 9 6 6 6-6"/>',
+      chevR: '<path d="m9 6 6 6-6 6"/>',
+      chevU: '<path d="m6 15 6-6 6 6"/>',
+      download: '<path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>',
+      upload: '<path d="M12 15V3m0 0 4 4m-4-4L8 7"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>',
+      bulb: '<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/>',
+      clip: '<path d="m21.4 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+      stop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>',
+      send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
+      x: '<path d="M18 6 6 18M6 6l12 12"/>',
+      lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+      key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 10-10M15 8l3 3"/>',
+      save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/>',
+      eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
+      eyeOff: '<path d="M9.9 4.24A9.5 9.5 0 0 1 12 4c6.5 0 10 8 10 8a13.2 13.2 0 0 1-1.67 2.68M6.61 6.61A13.5 13.5 0 0 0 2 12s3.5 8 10 8a9.7 9.7 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>',
+      sparkles: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/>',
+      star: '<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1z"/>',
+      file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
+      check: '<path d="M20 6 9 17l-5-5"/>',
+      refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/>',
+      warn: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+      info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+      gauge: '<path d="m12 14 4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/>',
+      wrench: '<path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3z"/>',
+      package: '<path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/>',
+      zap: '<path d="M13 2 3 14h7l-1 8 10-12h-7z"/>',
+      play: '<path d="m6 4 14 8-14 8z"/>',
+      rocket: '<path d="M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2.1-.1-2.9-.8-.8-2.1-.8-2.9-.1z"/><path d="m12 15-3-3a22 22 0 0 1 2-4A12.9 12.9 0 0 1 22 2c0 2.7-.9 7.5-6 11a22.4 22.4 0 0 1-4 2z"/><path d="M9 12H4s.6-3 2-4c1.6-1.1 5 0 5 0M12 15v5s3-.6 4-2c1.1-1.6 0-5 0-5"/>',
+      clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+      external: '<path d="M15 3h6v6M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/>',
+      pin: '<path d="M12 17v5"/><path d="M9 3h6l1 7 3 3H5l3-3z"/>',
+      tag: '<path d="M12.6 2.6 21.4 11.4a2 2 0 0 1 0 2.8l-7.2 7.2a2 2 0 0 1-2.8 0L2.6 12.6A2 2 0 0 1 2 11.2V4a2 2 0 0 1 2-2h7.2a2 2 0 0 1 1.4.6z"/><circle cx="7" cy="7" r="1.4"/>',
+      edit: '<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>',
       folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'
     };
-    return '<svg class="sess-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || '') + '</svg>';
+    var s = size || 15;
+    return '<svg class="ic" viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || '') + '</svg>';
   }
+  function sessIcon(name) { return icon(name, 14); }
 
   function renderSidebar() {
     el.modeChatBtn.classList.toggle('active', state.mode === 'chat');
@@ -500,8 +542,8 @@
       html += '<button type="button" class="preset-btn" data-preset="' + pr.id + '"><span class="preset-name">' + esc(pr.label) + '</span><span class="preset-sub">' + esc(pr.sub) + '</span></button>';
     });
     (state.settings.comparePresets || []).forEach(function (pr) {
-      html += '<div class="preset-row"><button type="button" class="preset-btn preset-user" data-preset="' + esc(pr.id) + '"><span class="preset-name">⭐ ' + esc(pr.label) + '</span><span class="preset-sub">' + esc(pr.models.map(function (m) { return m.model; }).join(' · ')) + '</span></button>' +
-        '<button type="button" class="sess-act" data-preset-del="' + esc(pr.id) + '" title="프리셋 삭제" aria-label="프리셋 삭제">✕</button></div>';
+      html += '<div class="preset-row"><button type="button" class="preset-btn preset-user" data-preset="' + esc(pr.id) + '"><span class="preset-name">' + icon('star', 12) + ' ' + esc(pr.label) + '</span><span class="preset-sub">' + esc(pr.models.map(function (m) { return m.model; }).join(' · ')) + '</span></button>' +
+        '<button type="button" class="sess-act" data-preset-del="' + esc(pr.id) + '" title="프리셋 삭제" aria-label="프리셋 삭제">' + icon('x', 13) + '</button></div>';
     });
     el.presetList.innerHTML = html;
     renderPromptLibrary();
@@ -512,7 +554,7 @@
     if (!list.length) { el.promptLibraryList.innerHTML = '<div class="session-empty lib-empty">저장한 프롬프트가 없어요.<br>입력창에 쓰고 아래 버튼으로 저장해 보세요.</div>'; return; }
     el.promptLibraryList.innerHTML = list.map(function (it) {
       return '<div class="preset-row"><button type="button" class="preset-btn" data-prompt-lib="' + esc(it.id) + '"><span class="preset-name">' + esc(it.title) + '</span><span class="preset-sub">' + esc(it.text.slice(0, 60)) + '</span></button>' +
-        '<button type="button" class="sess-act" data-prompt-del="' + esc(it.id) + '" title="프롬프트 삭제" aria-label="프롬프트 삭제">✕</button></div>';
+        '<button type="button" class="sess-act" data-prompt-del="' + esc(it.id) + '" title="프롬프트 삭제" aria-label="프롬프트 삭제">' + icon('x', 13) + '</button></div>';
     }).join('');
   }
   function saveCurrentPreset() {
@@ -678,7 +720,7 @@
       '<span class="mdl-name">' + esc(r.id) + '</span>' +
       (r.routedOr ? '<span class="mdl-or" title="OpenRouter 경유 · OpenRouter 키로 결제">OR</span>' : '') +
       (r.tag ? '<span class="mdl-tag' + (r.free ? ' free' : '') + '">' + esc(r.tag) + '</span>' : '') +
-      '<span class="mdl-check" aria-hidden="true">' + (r.selected ? '✓' : '') + '</span>' +
+      '<span class="mdl-check" aria-hidden="true">' + (r.selected ? icon('check', 13) : '') + '</span>' +
       '</button>';
   }
 
@@ -712,7 +754,7 @@
       var showPaid = !!state.mdlPaidOpen;
       html += '<div class="mdl-sec" data-sec="paid">';
       html += '<button type="button" class="mdl-sec-head mdl-sec-btn" data-paid-toggle="1" aria-expanded="' + (showPaid ? 'true' : 'false') + '">' +
-        '<span class="mdl-sec-caret" aria-hidden="true">' + (showPaid ? '▾' : '▸') + '</span>' +
+        '<span class="mdl-sec-caret" aria-hidden="true">' + icon(showPaid ? 'chevD' : 'chevR', 12) + '</span>' +
         '<span class="mdl-sec-title paid">유료 (' + sections.paid.count + ')</span>' +
         '<span class="mdl-sec-sub">' + (showPaid ? '접기' : '펼치기 · 키·크레딧 과금') + '</span></button>';
       if (showPaid) {
@@ -877,7 +919,7 @@
     if (!usable.length) {
       var need = [];
       wanted.forEach(function (m) { if (need.indexOf(BADGE_TEXT[m.provider]) === -1) need.push(BADGE_TEXT[m.provider]); });
-      showToast('이 프리셋에 필요한 키가 없어요 (' + need.join(', ') + ') — ⚙ API 설정에서 키를 넣어 주세요', { ms: 4500 });
+      showToast('이 프리셋에 필요한 키가 없어요 (' + need.join(', ') + ') — API 설정에서 키를 넣어 주세요', { ms: 4500 });
       return;
     }
     state.mode = 'compare';
@@ -913,7 +955,7 @@
           '<span class="att-name">' + esc(a.name || 'PDF 파일') + '</span>' +
           (pm ? '<span class="att-meta">' + esc(pm) + '</span>' : '') + '</span>';
       } else {
-        out += '<span class="att-chip"><span aria-hidden="true">📄</span><span class="att-name">' + esc(a.name || '첨부') + (a.type === 'image' && !a.dataUrl ? ' (이미지 정리됨)' : '') + '</span></span>';
+        out += '<span class="att-chip">' + icon('file', 14) + '<span class="att-name">' + esc(a.name || '첨부') + (a.type === 'image' && !a.dataUrl ? ' (이미지 정리됨)' : '') + '</span></span>';
       }
     });
     return out + '</div>';
@@ -974,7 +1016,7 @@
       '<div class="msg-head"><span class="msg-ic" aria-hidden="true">' + JAI.modelBrandIconSvg(m.provider, m.model, 14) + '</span>' + badgeHtml(m.provider) + '<span class="msg-model">' + esc(m.model || '') + '</span>' + meta + '<span class="msg-meta">' + fmtTime(m.createdAt) + '</span></div>' +
       '<div class="msg-body md" data-body>' + body + '</div>' +
       (status === 'error' && m.error ? '<div class="msg-error">' + esc(m.error) + '</div>' : '') +
-      (status === 'stopped' && m.content ? '<div class="msg-stopped">■ 중지됨 — 여기까지 받았어요.</div>' : '') +
+      (status === 'stopped' && m.content ? '<div class="msg-stopped">' + icon('stop', 11) + ' 중지됨 — 여기까지 받았어요.</div>' : '') +
       actions +
       '</article>';
   }
@@ -1035,7 +1077,7 @@
       html += '<span class="sel-chip"><span class="sel-ic" aria-hidden="true">' + JAI.modelBrandIconSvg(m.provider, m.model, 14) + '</span>' + badgeHtml(m.provider) +
         '<span class="sel-model">' + esc(m.model) + '</span>' +
         (JAI.isFreeModel(m.provider, m.model) ? '<span class="chip-tag free">무료</span>' : '') +
-        '<button type="button" class="sel-x" data-act="unselect" data-key="' + esc(mkey(m)) + '" aria-label="' + esc(m.model) + ' 제거">✕</button></span>';
+        '<button type="button" class="sel-x" data-act="unselect" data-key="' + esc(mkey(m)) + '" aria-label="' + esc(m.model) + ' 제거">' + icon('x', 12) + '</button></span>';
     });
     el.cmpSelectedChips.innerHTML = html;
   }
@@ -1045,7 +1087,7 @@
     var html = '<div class="pick-top">' +
       '<button type="button" class="free-toggle' + (state.freeOnly ? ' on' : '') + '" data-free-toggle="1" aria-pressed="' + (state.freeOnly ? 'true' : 'false') + '" title="돈이 드는 유료 모델은 숨기고 무료 모델만 보기">무료만 보기</button>' +
       '<span class="pick-top-sub">' + (state.freeOnly ? '무료 ' + sections.free.count + '개만 표시 중' : '무료 ' + sections.free.count + ' · 유료 ' + sections.paid.count) + '</span>' +
-      '<span class="pick-top-hint">체크해서 2~4개 · 키 없는 제공사는 ⚙ API 설정에서 연결</span>' +
+      '<span class="pick-top-hint">체크해서 2~4개 · 키 없는 제공사는 API 설정에서 연결</span>' +
       '</div>';
     /* 무료 섹션 — 항상 맨 위, 펼침 */
     html += '<div class="pick-sec" data-sec="free">';
@@ -1058,7 +1100,7 @@
       var showPaid = !!state.pickerPaidOpen;
       html += '<div class="pick-sec" data-sec="paid">';
       html += '<button type="button" class="pick-sec-head pick-sec-btn" data-paid-toggle="1" aria-expanded="' + (showPaid ? 'true' : 'false') + '">' +
-        '<span class="pick-sec-caret" aria-hidden="true">' + (showPaid ? '▾' : '▸') + '</span>' +
+        '<span class="pick-sec-caret" aria-hidden="true">' + icon(showPaid ? 'chevD' : 'chevR', 12) + '</span>' +
         '<span class="pick-sec-title paid">유료 (' + sections.paid.count + ')</span>' +
         '<span class="pick-sec-sub">' + (showPaid ? '접기' : '펼치기 · 키·크레딧 과금') + '</span></button>';
       if (showPaid) {
@@ -1091,7 +1133,7 @@
       var p = g.provider;
       var hasKey = !!state.keys[p];
       html += '<div class="pick-group"><div class="pick-head"><span class="pick-ic" aria-hidden="true">' + JAI.providerIconSvg(p, 14) + '</span>' + badgeHtml(p) +
-        (hasKey ? '<span class="pick-ok">● 연결됨 · 기본 ' + esc(state.settings.models[p]) + '</span>' : '<span class="pick-off">' + (p === 'ollama' ? '로컬 연결 전' : '키 없음') + ' — ⚙ API 설정에서 연결</span>') +
+        (hasKey ? '<span class="pick-ok"><span class="status-dot on"></span>연결됨 · 기본 ' + esc(state.settings.models[p]) + '</span>' : '<span class="pick-off">' + (p === 'ollama' ? '로컬 연결 전' : '키 없음') + ' — API 설정에서 연결</span>') +
         '</div><div class="pick-chips">';
       g.rows.forEach(function (r) { html += pickChipHtml(r, hasKey); });
       html += '</div></div>';
@@ -1108,7 +1150,7 @@
     var toks = res.tokens || 0;
     if (streaming) stat = chars + '자 · ≈ ' + JAI.estimateTokens(res.text) + '토큰 · <span class="st-ok">생성 중…</span>';
     else if (res.status === 'done') stat = chars + '자 · ' + esc(usageStatText(res, toks)) + ' · <span class="st-ok">완료</span>';
-    else if (res.status === 'stopped') stat = chars + '자 · ' + esc(usageStatText(res, toks)) + ' · <span class="st-stop">■ 중지됨</span>';
+    else if (res.status === 'stopped') stat = chars + '자 · ' + esc(usageStatText(res, toks)) + ' · <span class="st-stop">' + icon('stop', 10) + ' 중지됨</span>';
     else if (res.status === 'error') stat = '<span class="st-err">오류</span>';
     var hasText = !!(res.text && res.text.trim());
     var hidden = blindHidden(r);
@@ -1119,21 +1161,21 @@
     var allDone = (r.results || []).every(function (x) { return x.status !== 'streaming'; });
     return '<article class="cmp-card status-' + esc(res.status) + (won ? ' vote-won' : '') + '" data-key="' + esc(res.resKey) + '" data-rid="' + esc(r.id) + '">' +
       '<header class="cmp-card-head">' + (hidden
-        ? '<span class="blind-badge" aria-hidden="true">🙈</span><div class="cmp-card-model"><div class="cmp-model-name">' + label + '</div><div class="cmp-model-prov">블라인드 · 투표하면 공개돼요</div></div>'
+        ? '<span class="blind-badge" aria-hidden="true">' + icon('eyeOff', 16) + '</span><div class="cmp-card-model"><div class="cmp-model-name">' + label + '</div><div class="cmp-model-prov">블라인드 · 투표하면 공개돼요</div></div>'
         : '<span class="card-ic" aria-hidden="true">' + JAI.modelBrandIconSvg(res.provider, res.model, 15) + '</span>' + badgeHtml(res.provider) +
-          '<div class="cmp-card-model"><div class="cmp-model-name">' + esc(res.model) + (won ? ' 🏆' : '') + '</div>' + provNote + '</div>') +
+          '<div class="cmp-card-model"><div class="cmp-model-name">' + esc(res.model) + (won ? ' ' + icon('trophy', 14) : '') + '</div>' + provNote + '</div>') +
         '<span class="cmp-elapsed" data-elapsed>' + elapsed + '</span>' +
-        (streaming ? '<button type="button" class="icon-btn cmp-stop" data-act="cmp-stop" data-key="' + esc(res.resKey) + '" title="이 모델 멈추기" aria-label="이 모델 멈추기">■</button>' : '') +
+        (streaming ? '<button type="button" class="icon-btn cmp-stop" data-act="cmp-stop" data-key="' + esc(res.resKey) + '" title="이 모델 멈추기" aria-label="이 모델 멈추기">' + icon('stop', 13) + '</button>' : '') +
       '</header>' +
       '<div class="cmp-card-body md" data-body>' + body + '</div>' +
       (res.status === 'error' && res.error ? '<div class="msg-error">' + esc(hidden ? '오류가 발생했어요. 재시도해 보세요.' : res.error) + '</div>' : '') +
-      (res.autoExcluded ? '<div class="msg-stopped">⚠ 429 한도 초과로 비교에서 자동 제외했어요 · 10분 뒤 다시 선택할 수 있어요</div>' : '') +
+      (res.autoExcluded ? '<div class="msg-stopped">' + icon('warn', 13) + ' 429 한도 초과로 비교에서 자동 제외했어요 · 10분 뒤 다시 선택할 수 있어요</div>' : '') +
       '<footer class="cmp-card-foot"><span class="cmp-stat" data-stat>' + stat + '</span>' +
         '<div class="cmp-card-actions">' +
           '<button type="button" class="btn xs" data-act="cmp-copy" data-key="' + esc(res.resKey) + '"' + (hasText ? '' : ' disabled') + '>복사</button>' +
-          (!streaming && !state.streaming ? '<button type="button" class="btn xs" data-act="cmp-retry" data-key="' + esc(res.resKey) + '" title="이 모델만 다시 보내기">' + (res.status === 'done' ? '다시 생성' : '↻ 재시도') + '</button>' : '') +
-          (hidden && allDone && res.status === 'done' ? '<button type="button" class="btn xs primary" data-act="cmp-vote" data-key="' + esc(res.resKey) + '">🏆 이 답변 투표</button>' : '') +
-          (won ? '<span class="vote-tag">🏆 우승</span>' : '') +
+          (!streaming && !state.streaming ? '<button type="button" class="btn xs" data-act="cmp-retry" data-key="' + esc(res.resKey) + '" title="이 모델만 다시 보내기">' + (res.status === 'done' ? '다시 생성' : icon('refresh', 12) + ' 재시도') + '</button>' : '') +
+          (hidden && allDone && res.status === 'done' ? '<button type="button" class="btn xs primary" data-act="cmp-vote" data-key="' + esc(res.resKey) + '">' + icon('trophy', 13) + ' 이 답변 투표</button>' : '') +
+          (won ? '<span class="vote-tag">' + icon('trophy', 12) + ' 우승</span>' : '') +
           '<button type="button" class="btn xs primary-ghost" data-act="cmp-continue" data-key="' + esc(res.resKey) + '"' + (hasText && !streaming && !hidden ? '' : ' disabled') + '>이 답변으로 계속 →</button>' +
         '</div></footer></article>';
   }
@@ -1149,7 +1191,7 @@
     renderCompareRounds();
   }
 
-  /* ------------------------------------------------------ ✨ 답변 합성 렌더 */
+  /* ------------------------------------------------------------
   /* 현재 설정된 제공사 중 유효한 심사 모델 (저장 선택 → 기본 무료 모델) */
   function currentJudge() {
     var j = JAI.resolveJudgeModel(configuredProviders(), state.settings, state.settings.synthesisJudge);
@@ -1193,14 +1235,14 @@
     else if (!enough) hint = '2개 이상 답변이 완료되면 합칠 수 있어요';
     else if (anyStreaming) hint = '모든 답변이 끝나면 합칠 수 있어요';
     else if (synStreaming) hint = '최선의 답변을 합성하는 중…';
-    else if (!judge) hint = '심사에 쓸 모델의 API 키가 필요해요 — ⚙ API 설정에서 키를 넣어 주세요';
+    else if (!judge) hint = '심사에 쓸 모델의 API 키가 필요해요 — API 설정에서 키를 넣어 주세요';
     return '<div class="syn-bar" data-syn-bar="' + esc(round.id) + '">' +
-      '<div class="syn-bar-info"><div class="syn-bar-title">✨ 최선의 답변으로 합치기</div>' +
+      '<div class="syn-bar-info"><div class="syn-bar-title">' + icon('sparkles', 15) + ' 최선의 답변으로 합치기</div>' +
         '<div class="syn-bar-sub">' + esc(cands.length + '개 답변을 비교해 좋은 점은 남기고 오류·군더더기는 버려 하나로 합쳐요') + '</div></div>' +
       '<div class="syn-bar-ctrl">' + (blindWait ? '' : judgeSelectHtml(round, judge)) +
         (synStreaming
-          ? '<button type="button" class="btn danger sm syn-go" data-act="syn-stop" data-rid="' + esc(round.id) + '">■ 중지</button>'
-          : '<button type="button" class="btn primary syn-go" data-act="syn-run" data-rid="' + esc(round.id) + '"' + (canRun ? '' : ' disabled') + '>✨ 최선의 답변으로 합치기</button>') +
+          ? '<button type="button" class="btn danger sm syn-go" data-act="syn-stop" data-rid="' + esc(round.id) + '">' + icon('stop', 12) + ' 중지</button>'
+          : '<button type="button" class="btn primary syn-go" data-act="syn-run" data-rid="' + esc(round.id) + '"' + (canRun ? '' : ' disabled') + '>' + icon('sparkles', 14) + ' 최선의 답변으로 합치기</button>') +
       '</div>' +
       (hint ? '<p class="syn-hint">' + esc(hint) + '</p>' : '') +
       '</div>';
@@ -1216,7 +1258,7 @@
     var stat = '';
     if (streaming) stat = chars + '자 · ≈ ' + JAI.estimateTokens(text) + '토큰 · <span class="st-ok">합성 중…</span>';
     else if (syn.status === 'done') stat = chars + '자 · ' + esc(usageStatText(syn, toks)) + ' · <span class="st-ok">완료</span>';
-    else if (syn.status === 'stopped') stat = chars + '자 · ' + esc(usageStatText(syn, toks)) + ' · <span class="st-stop">■ 중지됨</span>';
+    else if (syn.status === 'stopped') stat = chars + '자 · ' + esc(usageStatText(syn, toks)) + ' · <span class="st-stop">' + icon('stop', 10) + ' 중지됨</span>';
     else if (syn.status === 'error') stat = '<span class="st-err">오류</span>';
     var hasText = !!text.trim();
     var anyStreaming = false;
@@ -1224,16 +1266,16 @@
     var canRerun = !streaming && !state.streaming && !anyStreaming && JAI.synthesisCandidates(round.results || []).length >= JAI.MIN_COMPARE;
     var provNote = syn.provider === 'openrouter' ? '<div class="cmp-model-prov">OpenRouter 경유</div>' : '';
     return '<article class="synthesis-card status-' + esc(syn.status) + '" data-syn-rid="' + esc(round.id) + '">' +
-      '<header class="syn-head"><span class="syn-badge" aria-hidden="true">✨</span>' +
+      '<header class="syn-head"><span class="syn-badge" aria-hidden="true">' + icon('sparkles', 15) + '</span>' +
         '<span class="card-ic" aria-hidden="true">' + JAI.modelBrandIconSvg(syn.provider, syn.model, 15) + '</span>' + badgeHtml(syn.provider) +
         '<div class="cmp-card-model"><div class="cmp-model-name">' + esc(syn.model) + '</div>' + provNote + '</div>' +
         '<span class="syn-title">최선의 답변</span>' +
         '<span class="cmp-elapsed" data-syn-elapsed>' + elapsed + '</span>' +
-        (streaming ? '<button type="button" class="icon-btn cmp-stop" data-act="syn-stop" data-rid="' + esc(round.id) + '" title="합성 멈추기" aria-label="합성 멈추기">■</button>' : '') +
+        (streaming ? '<button type="button" class="icon-btn cmp-stop" data-act="syn-stop" data-rid="' + esc(round.id) + '" title="합성 멈추기" aria-label="합성 멈추기">' + icon('stop', 13) + '</button>' : '') +
       '</header>' +
       '<div class="syn-body md" data-syn-body data-len="' + chars + '">' + body + '</div>' +
       (syn.status === 'error' && syn.error ? '<div class="msg-error">' + esc(syn.error) + '</div>' : '') +
-      (syn.status === 'stopped' && hasText ? '<div class="msg-stopped">■ 중지됨 — 여기까지 합성했어요.</div>' : '') +
+      (syn.status === 'stopped' && hasText ? '<div class="msg-stopped">' + icon('stop', 11) + ' 중지됨 — 여기까지 합성했어요.</div>' : '') +
       '<footer class="syn-foot"><span class="cmp-stat" data-syn-stat>' + stat + '</span>' +
         '<div class="syn-actions">' +
           '<button type="button" class="btn xs" data-act="syn-copy" data-rid="' + esc(round.id) + '"' + (hasText ? '' : ' disabled') + '>복사</button>' +
@@ -1266,8 +1308,8 @@
     s.rounds.forEach(function (r, ri) {
       var isLast = ri === s.rounds.length - 1;
       html += '<section class="cmp-round" data-rid="' + esc(r.id) + '">';
-      html += '<div class="cmp-prompt"><div class="cmp-prompt-head"><span class="msg-who">질문 ' + (ri + 1) + (r.blind ? ' · 🙈 블라인드' + (r.vote ? ' (투표 완료)' : '') : '') + '</span><span class="msg-meta">' + fmtTime(r.createdAt) + '</span>' +
-        '<button type="button" class="btn xs ghost cmp-md-btn" data-act="round-md" title="이 라운드만 Markdown으로 내보내기">⬇ MD</button></div>' +
+      html += '<div class="cmp-prompt"><div class="cmp-prompt-head"><span class="msg-who">질문 ' + (ri + 1) + (r.blind ? ' · 블라인드' + (r.vote ? ' (투표 완료)' : '') : '') + '</span><span class="msg-meta">' + fmtTime(r.createdAt) + '</span>' +
+        '<button type="button" class="btn xs ghost cmp-md-btn" data-act="round-md" title="이 라운드만 Markdown으로 내보내기">' + icon('download', 12) + ' MD</button></div>' +
         '<div class="cmp-prompt-body">' + esc(r.prompt) + '</div>' +
         (r.attachments && r.attachments.length ? renderMsgAttachments(r.attachments) : '') + '</div>';
       var cols = Math.min(Math.max((r.results || []).length, 1), 4);
@@ -1286,11 +1328,11 @@
       var on = state.settings.blindCompare === true;
       el.blindToggleBtn.classList.toggle('on', on);
       el.blindToggleBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-      el.blindToggleBtn.textContent = on ? '🙈 블라인드 켜짐' : '🙈 블라인드';
+      el.blindToggleBtn.innerHTML = icon('eyeOff', 14) + '<span>' + (on ? '블라인드 켜짐' : '블라인드') + '</span>';
     }
     renderSelectedChips();
     el.cmpPickBtn.setAttribute('aria-expanded', state.pickerOpen ? 'true' : 'false');
-    el.cmpPickBtn.textContent = state.pickerOpen ? '▴ 모델 선택 닫기' : '＋ 모델 선택';
+    el.cmpPickBtn.innerHTML = icon(state.pickerOpen ? 'chevU' : 'plus', 14) + '<span>' + (state.pickerOpen ? '모델 선택 닫기' : '모델 선택') + '</span>';
     if (state.pickerOpen) { renderPicker(); el.cmpPicker.hidden = false; }
     else { el.cmpPicker.hidden = true; el.cmpPicker.innerHTML = ''; }
     var hasRounds = !!(s && s.rounds && s.rounds.length);
@@ -1317,7 +1359,7 @@
     el.promptInput.placeholder = narrow
       ? (cmp ? '비교 질문 입력…' : '메시지 입력…')
       : (cmp ? '여러 모델에 같은 질문을 보내 보세요… (Enter로 비교 실행)' : '메시지 입력… (Enter 전송 · Shift+Enter 줄바꿈)');
-    el.composerHint.textContent = cmp ? 'Enter 비교 실행 · Shift+Enter 줄바꿈 · 카드별 ■로 하나씩 멈출 수 있어요' : 'Enter 전송 · Shift+Enter 줄바꿈 · 📎로 이미지·PDF·텍스트 첨부';
+    el.composerHint.textContent = cmp ? 'Enter 비교 실행 · Shift+Enter 줄바꿈 · 카드별 중지 버튼으로 하나씩 멈출 수 있어요' : 'Enter 전송 · Shift+Enter 줄바꿈 · 첨부 버튼으로 이미지·PDF·텍스트 첨부';
     document.body.classList.toggle('mode-compare', cmp);
     renderContextBar();
   }
@@ -1355,7 +1397,7 @@
     var canSummarize = s.mode === 'chat' && (s.messages || []).length >= 8 && !state.streaming && !state.summarizing;
     var pctText = est.limit ? ' / ' + est.limit.toLocaleString('en-US') + ' (' + est.pct + '%)' : ' (모델 목록을 불러오면 한도 표시)';
     el.contextBar.hidden = false;
-    el.contextBar.innerHTML = '<span class="ctx-label">🧠 컨텍스트 ≈ ' + est.used.toLocaleString('en-US') + '토큰' + esc(pctText) + (s.contextSummary ? ' · 요약 적용 중' : '') + '</span>' +
+    el.contextBar.innerHTML = '<span class="ctx-label">' + icon('gauge', 13) + ' 컨텍스트 ≈ ' + est.used.toLocaleString('en-US') + '토큰' + esc(pctText) + (s.contextSummary ? ' · 요약 적용 중' : '') + '</span>' +
       (est.limit ? '<span class="ctx-meter"><span class="' + (est.pct >= 90 ? 'bad' : (est.pct >= 70 ? 'warn' : '')) + '" style="width:' + Math.min(100, est.pct) + '%"></span></span>' : '') +
       (canSummarize ? '<button type="button" class="btn xs ghost" data-act="summarize" title="오래된 대화를 요약해 컨텍스트를 줄여요 (원본은 그대로 보관)">긴 대화 요약</button>' : '') +
       (state.summarizing ? '<span class="ctx-label">요약 중…</span>' : '');
@@ -1364,7 +1406,7 @@
     var s = activeChatSession();
     if (!s || state.streaming || state.summarizing) return;
     var model = currentChatModel();
-    if (!model || !state.keys[model.provider]) { showToast('먼저 ⚙ API 설정에서 API 키를 넣어 주세요'); openSettings(); return; }
+    if (!model || !state.keys[model.provider]) { showToast('먼저 API 설정에서 API 키를 넣어 주세요'); openSettings(); return; }
     var keep = 4;
     var through = Math.max(0, (s.messages || []).length - keep);
     if (through < 4) { showToast('아직 요약할 만큼 대화가 길지 않아요'); return; }
@@ -1407,12 +1449,12 @@
         html += '<span class="attach-pending pdf-chip">' + pdfBadgeHtml() +
           '<span class="att-name">' + esc(a.name || 'PDF 파일') + '</span>' +
           (meta ? '<span class="att-meta">' + esc(meta) + '</span>' : '') +
-          '<button type="button" class="att-x" data-att-remove="' + i + '" aria-label="첨부 제거">✕</button></span>';
+          '<button type="button" class="att-x" data-att-remove="' + i + '" aria-label="첨부 제거">' + icon('x', 12) + '</button></span>';
         return;
       }
-      html += '<span class="attach-pending">' + (a.type === 'image' && a.dataUrl ? '<img class="att-thumb" src="' + esc(a.dataUrl) + '" alt="">' : '<span aria-hidden="true">📄</span>') +
+      html += '<span class="attach-pending">' + (a.type === 'image' && a.dataUrl ? '<img class="att-thumb" src="' + esc(a.dataUrl) + '" alt="">' : '' + icon('file', 14) + '') +
         '<span class="att-name">' + esc(a.name || '파일') + '</span>' +
-        '<button type="button" class="att-x" data-att-remove="' + i + '" aria-label="첨부 제거">✕</button></span>';
+        '<button type="button" class="att-x" data-att-remove="' + i + '" aria-label="첨부 제거">' + icon('x', 12) + '</button></span>';
     });
     el.attachRow.innerHTML = html;
   }
@@ -1983,17 +2025,17 @@
     stopSynthesis();
   }
 
-  /* ------------------------------------------------------ ✨ 답변 합성 실행 */
+  /* ------------------------------------------------------------
   function runSynthesis(roundId) {
     var s = activeCompareSession();
     if (!s) return;
     var round = findRound(s, roundId);
     if (!round) return;
-    if (state.streaming) { showToast('응답을 생성하고 있어요. ■ 중지 후 다시 시도해 주세요'); return; }
+    if (state.streaming) { showToast('응답을 생성하고 있어요. 중지 후 다시 시도해 주세요'); return; }
     var cands = JAI.synthesisCandidates(round.results || []);
     if (cands.length < JAI.MIN_COMPARE) { showToast('2개 이상 답변이 완료되면 합칠 수 있어요'); return; }
     var judge = currentJudge();
-    if (!judge || !state.keys[judge.provider]) { showToast('합성할 심사 모델의 API 키가 필요해요 — ⚙ API 설정에서 키를 넣어 주세요'); return; }
+    if (!judge || !state.keys[judge.provider]) { showToast('합성할 심사 모델의 API 키가 필요해요 — API 설정에서 키를 넣어 주세요'); return; }
     var prompt = JAI.buildSynthesisPrompt(round.prompt, cands);
     if (!prompt) { showToast('2개 이상 답변이 완료되면 합칠 수 있어요'); return; }
     var now = Date.now();
@@ -2081,12 +2123,12 @@
     closeDrawer();
     renderAll();
     scrollChatToBottom();
-    showToast('✨ 최선의 최종 답변으로 이어서 대화해요 · ' + (BADGE_TEXT[syn.provider] || syn.provider) + ' ' + syn.model, { ms: 3800 });
+    showToast('최선의 최종 답변으로 이어서 대화해요 · ' + (BADGE_TEXT[syn.provider] || syn.provider) + ' ' + syn.model, { ms: 3800 });
   }
 
   /* ------------------------------------------------------------ 보내기 */
   function sendCurrent() {
-    if (state.streaming) { showToast('응답을 생성하고 있어요. ■ 중지 후 보내 주세요'); return; }
+    if (state.streaming) { showToast('응답을 생성하고 있어요. 중지 후 보내 주세요'); return; }
     var pendingAtt = false;
     state.attachments.forEach(function (a) { if (a && a.pending) pendingAtt = true; });
     if (pendingAtt) { showToast('PDF를 아직 읽는 중이에요 — 잠시 후 다시 보내 주세요'); return; }
@@ -2099,7 +2141,7 @@
     if (!text && !atts.length) return;
     var model = currentChatModel();
     if (!model || !state.keys[model.provider]) {
-      showToast('먼저 ⚙ API 설정에서 API 키를 넣어 주세요');
+      showToast('먼저 API 설정에서 API 키를 넣어 주세요');
       openSettings();
       return;
     }
@@ -2158,13 +2200,13 @@
   }
   function retryCompareResult(roundId, key) {
     var s = activeCompareSession();
-    if (!s || state.streaming) { if (state.streaming) showToast('응답을 생성 중이에요. 먼저 ■ 중지해 주세요'); return; }
+    if (!s || state.streaming) { if (state.streaming) showToast('응답을 생성 중이에요. 먼저 중지해 주세요'); return; }
     var round = findRound(s, roundId);
     if (!round) return;
     var res = null;
     (round.results || []).forEach(function (x) { if (x.resKey === key) res = x; });
     if (!res) return;
-    if (!state.keys[res.provider]) { showToast('먼저 ⚙ API 설정에서 API 키를 넣어 주세요'); openSettings(); return; }
+    if (!state.keys[res.provider]) { showToast('먼저 API 설정에서 API 키를 넣어 주세요'); openSettings(); return; }
     var cool = rateLimitLeft(res.provider, res.model);
     if (cool > 0) { showToast('429 쿨다운 중이에요 · ' + Math.ceil(cool / 60000) + '분 뒤 다시 시도해 주세요'); return; }
     res.text = ''; res.status = 'streaming'; res.error = ''; res.elapsedMs = 0; res.chars = 0; res.tokens = 0;
@@ -2342,7 +2384,7 @@
     var st = $('pst-' + p);
     if (!st) return;
     var key = state.keys[p] || '';
-    st.textContent = key ? '● 연결됨 · ' + JAI.keyMask(key) : '○ 미연결';
+    st.innerHTML = '<span class="status-dot' + (key ? ' on' : '') + '"></span>' + (key ? '연결됨 · ' + esc(JAI.keyMask(key)) : '미연결');
     st.className = 'prov-status' + (key ? ' on' : '');
   }
   function setProvMsg(p, text, cls) {
@@ -2372,11 +2414,11 @@
       });
       html += '<div class="prov-card" data-prov="' + p + '">' +
         '<div class="prov-head"><span class="prov-head-ic" aria-hidden="true">' + JAI.providerIconSvg(p, 15) + '</span>' + badgeHtml(p) + '<span class="prov-desc">' + esc(pr.desc) + '</span>' +
-        '<span class="prov-status' + (key ? ' on' : '') + '" id="pst-' + p + '">' + (key ? '● 연결됨 · ' + esc(JAI.keyMask(key)) : '○ 미연결') + '</span></div>' +
+        '<span class="prov-status' + (key ? ' on' : '') + '" id="pst-' + p + '">' + ('<span class="status-dot' + (key ? ' on' : '') + '"></span>' + (key ? '연결됨 · ' + esc(JAI.keyMask(key)) : '미연결')) + '</span></div>' +
         '<div class="key-head"><label class="key-label" for="key-' + p + '">' + (p === 'ollama' ? '로컬 주소 (선택)' : 'API 키') + '</label>' +
-        '<a class="key-issue" href="' + esc(pr.keyUrl) + '" target="_blank" rel="noopener noreferrer" data-issue="' + p + '" title="' + esc(BADGE_TEXT[p]) + (p === 'ollama' ? ' 설치 페이지 새 창으로 열기' : ' 키 발급 페이지 새 창으로 열기') + '">' + (p === 'ollama' ? '무료 설치 ↗' : '키 발급 ↗') + '</a></div>' +
+        '<a class="key-issue" href="' + esc(pr.keyUrl) + '" target="_blank" rel="noopener noreferrer" data-issue="' + p + '" title="' + esc(BADGE_TEXT[p]) + (p === 'ollama' ? ' 설치 페이지 새 창으로 열기' : ' 키 발급 페이지 새 창으로 열기') + '">' + (p === 'ollama' ? '무료 설치 ' : '키 발급 ') + icon('external', 12) + '</a></div>' +
         '<div class="key-row"><input type="' + (p === 'ollama' ? 'text' : 'password') + '" class="key-input" id="key-' + p + '" value="' + esc(key) + '" placeholder="' + esc(pr.keyPlaceholder) + '" autocomplete="off" spellcheck="false" aria-label="' + esc(BADGE_TEXT[p]) + (p === 'ollama' ? ' 로컬 주소' : ' API 키') + '">' +
-        '<button type="button" class="icon-btn" data-eye="' + p + '" title="키 보기/숨기기" aria-label="API 키 보기">👁</button></div>' +
+        '<button type="button" class="icon-btn" data-eye="' + p + '" title="키 보기/숨기기" aria-label="API 키 보기">' + icon('eye', 16) + '</button></div>' +
         '<div class="prov-actions">' +
           '<button type="button" class="btn sm primary" data-save="' + p + '">저장</button>' +
           '<button type="button" class="btn sm" data-test="' + p + '">연결 테스트</button>' +
@@ -2457,7 +2499,7 @@
     var show = input.type === 'password';
     input.type = show ? 'text' : 'password';
     var btn = el.providerCards.querySelector('[data-eye="' + p + '"]');
-    if (btn) { btn.textContent = show ? '🙈' : '👁'; btn.setAttribute('aria-label', show ? 'API 키 숨기기' : 'API 키 보기'); }
+    if (btn) { btn.innerHTML = icon(show ? 'eyeOff' : 'eye', 16); btn.setAttribute('aria-label', show ? 'API 키 숨기기' : 'API 키 보기'); }
   }
 
   async function testProviderKey(p) {
@@ -2628,7 +2670,7 @@
     var html = '';
     state.trash.forEach(function (it) {
       var s = it.session;
-      html += '<div class="trash-item"><div class="trash-meta"><div class="trash-title">' + (s.mode === 'chat' ? '💬 ' : '⚖ ') + esc(s.title) + '</div>' +
+      html += '<div class="trash-item"><div class="trash-meta"><div class="trash-title">' + icon(s.mode === 'chat' ? 'chat' : 'scale', 14) + ' ' + esc(s.title) + '</div>' +
         '<div class="trash-sub">삭제 ' + fmtTime(it.deletedAt) + ' · ' + (s.mode === 'chat' ? '채팅' : '비교') + '</div></div>' +
         '<button type="button" class="btn sm" data-restore="' + esc(s.id) + '">복원</button></div>';
     });
@@ -3677,9 +3719,9 @@
       if (bytes >= SYNC.SIZE_WARN) {
         el.syncSizeWarn.hidden = false;
         if (chunkN > SYNC.CHUNK_MAX) {
-          el.syncSizeWarn.textContent = '⚠ 동기화 데이터가 약 ' + fbSyncFmtBytes(bytes) + '로 너무 커요. 약 400KB씩 청크 ' + chunkN + '개가 되어 안전 상한 ' + SYNC.CHUNK_MAX + '개(약 ' + fbSyncFmtBytes(SYNC.CHUNK_BYTES * SYNC.CHUNK_MAX) + ')를 넘으면 클라우드에 올리지 않아요. 오래된 대화·이미지를 줄여 주세요.';
+          el.syncSizeWarn.textContent = '동기화 데이터가 약 ' + fbSyncFmtBytes(bytes) + '로 너무 커요. 약 400KB씩 청크 ' + chunkN + '개가 되어 안전 상한 ' + SYNC.CHUNK_MAX + '개(약 ' + fbSyncFmtBytes(SYNC.CHUNK_BYTES * SYNC.CHUNK_MAX) + ')를 넘으면 클라우드에 올리지 않아요. 오래된 대화·이미지를 줄여 주세요.';
         } else {
-          el.syncSizeWarn.textContent = 'ℹ 동기화 데이터가 약 ' + fbSyncFmtBytes(bytes) + '로 커서 Firestore 1MB 한도를 넘지 않게 약 400KB씩 ' + chunkN + '개 청크로 나눠 저장해요 (최대 ' + SYNC.CHUNK_MAX + '청크 ≈ ' + fbSyncFmtBytes(SYNC.CHUNK_BYTES * SYNC.CHUNK_MAX) + ').';
+          el.syncSizeWarn.textContent = '동기화 데이터가 약 ' + fbSyncFmtBytes(bytes) + '로 커서 Firestore 1MB 한도를 넘지 않게 약 400KB씩 ' + chunkN + '개 청크로 나눠 저장해요 (최대 ' + SYNC.CHUNK_MAX + '청크 ≈ ' + fbSyncFmtBytes(SYNC.CHUNK_BYTES * SYNC.CHUNK_MAX) + ').';
         }
       } else { el.syncSizeWarn.hidden = true; el.syncSizeWarn.textContent = ''; }
     }
@@ -3688,19 +3730,19 @@
     if (el.syncMiniLabel && el.syncMiniSub && el.syncMiniDot) {
       var ml, ms, dc;
       if (S.uid) {
-        ml = S.email || '☁ 로그인됨';
-        if (S.phase === 'live') { ms = '☁ 실시간 동기화 중'; dc = 'on'; }
-        else if (S.phase === 'synced') { ms = '☁ 방금 동기화됨' + (when ? ' · ' + fbSyncHhmm(S.lastSyncAt) : ''); dc = 'on'; }
-        else if (S.phase === 'conflict') { ms = '☁ 확인 필요'; dc = 'warn'; }
-        else if (S.phase === 'error') { ms = '☁ 동기화 오류'; dc = 'err'; }
-        else { ms = '☁ 연결 중…'; dc = ''; }
+        ml = S.email || '로그인됨';
+        if (S.phase === 'live') { ms = '실시간 동기화 중'; dc = 'on'; }
+        else if (S.phase === 'synced') { ms = '방금 동기화됨' + (when ? ' · ' + fbSyncHhmm(S.lastSyncAt) : ''); dc = 'on'; }
+        else if (S.phase === 'conflict') { ms = '확인 필요'; dc = 'warn'; }
+        else if (S.phase === 'error') { ms = '동기화 오류'; dc = 'err'; }
+        else { ms = '연결 중…'; dc = ''; }
       } else {
-        ml = '☁ 동기화';
+        ml = '동기화';
         if (S.phase === 'error') { ms = '오류 · 눌러서 확인'; dc = 'err'; }
         else if (S.phase === 'unlinked') { ms = 'Firebase 설정 필요'; dc = ''; }
         else { ms = 'Google 로그인으로 폰·PC 동기화'; dc = ''; }
       }
-      el.syncMiniLabel.textContent = ml;
+      el.syncMiniLabel.innerHTML = icon('cloud', 14) + '<span>' + esc(ml) + '</span>';
       el.syncMiniSub.textContent = ms;
       el.syncMiniDot.className = 'sb-sync-dot' + (dc ? ' ' + dc : '');
     }
@@ -3727,7 +3769,7 @@
     } catch (e) { /* noop */ }
   }
 
-  /* ------------------------------------------------------------ 📊 남은 한도 (Quota)
+  /* ------------------------------------------------------------
    *  - OpenRouter: GET /api/v1/key로 실제 남은 일일 무료 횟수(data.free_model_daily_requests)를 읽는다.
    *    키 저장 직후 · 페이지 로드 · OpenRouter 호출 뒤 디바운스(2.5s) · 30초 스로틀 · 수동 새로고침.
    *    실패(401 · CORS · 네트워크)해도 콘솔 오류 없이 칩에 'OR 오류'만 조용히 표시.
@@ -3778,7 +3820,7 @@
     return chips;
   }
 
-  /* 상세 패널 HTML — 모달(#quotaModalBody)과 ⚙ API 설정(#quotaSecBody) 공용 */
+  /* 상세 패널 HTML — 모달(#quotaModalBody)과 API 설정(#quotaSecBody) 공용 */
   function quotaDetailHtml() {
     var now = Date.now();
     var hasOr = !!state.keys.openrouter;
@@ -3786,13 +3828,13 @@
     var or = state.orQuota || { status: 'idle' };
     var cds = QUOTA.activeCooldowns(state.rateLimited, now);
     if (!hasOr && !hasGem && !cds.length) {
-      return '<p class="hint quota-quiet">📊 API 키를 넣으면 OpenRouter 실제 남은 횟수와 Gemini 이 기기 사용량을 여기서 보여 줘요.</p>';
+      return '<p class="hint quota-quiet">API 키를 넣으면 OpenRouter 실제 남은 횟수와 Gemini 이 기기 사용량을 여기서 보여 줘요.</p>';
     }
     var html = '';
     var actions = [];
-    if (hasOr) actions.push('<button type="button" class="btn sm" data-quota-refresh="1">🔄 새로고침</button>');
-    if (hasGem) actions.push('<a class="key-issue" href="' + QUOTA.AI_STUDIO_USAGE_URL + '" target="_blank" rel="noopener noreferrer">AI Studio 사용량 ↗</a>');
-    if (hasOr) actions.push('<a class="key-issue" href="' + QUOTA.OPENROUTER_ACTIVITY_URL + '" target="_blank" rel="noopener noreferrer">OpenRouter 대시보드 ↗</a>');
+    if (hasOr) actions.push('<button type="button" class="btn sm" data-quota-refresh="1">' + icon('refresh', 13) + ' 새로고침</button>');
+    if (hasGem) actions.push('<a class="key-issue" href="' + QUOTA.AI_STUDIO_USAGE_URL + '" target="_blank" rel="noopener noreferrer">AI Studio 사용량 ' + icon('external', 12) + '</a>');
+    if (hasOr) actions.push('<a class="key-issue" href="' + QUOTA.OPENROUTER_ACTIVITY_URL + '" target="_blank" rel="noopener noreferrer">OpenRouter 대시보드 ' + icon('external', 12) + '</a>');
     if (actions.length) html += '<div class="quota-actions">' + actions.join('') + '</div>';
 
     if (hasOr) {
@@ -3859,7 +3901,7 @@
 
     if (cds.length) {
       html += '<div class="quota-item" data-quota-item="cooldown">' +
-        '<div class="quota-item-head"><span class="quota-name">⏳ 429 쿨다운</span><span class="quota-tag warn">' + cds.length + '개 진행 중</span></div>' +
+        '<div class="quota-item-head"><span class="quota-name">' + icon('clock', 14) + ' 429 쿨다운</span><span class="quota-tag warn">' + cds.length + '개 진행 중</span></div>' +
         cds.map(function (c) {
           return '<div class="quota-cd-row"><span class="quota-cd-model">' + esc((BADGE_TEXT[c.provider] || c.provider) + ' · ' + c.model) + '</span>' +
             '<span class="quota-cd-left" data-quota-until="' + c.until + '"><span class="q-cd-num">' + esc(c.left) + '</span> 남음</span></div>';
@@ -4115,7 +4157,7 @@
     if (el.blindToggleBtn) el.blindToggleBtn.addEventListener('click', function () {
       state.settings.blindCompare = !state.settings.blindCompare;
       saveSettings(); renderCompare();
-      showToast(state.settings.blindCompare ? '🙈 블라인드 비교 켜짐 — 다음 질문부터 이름이 가려져요' : '블라인드 비교 꺼짐');
+      showToast(state.settings.blindCompare ? '블라인드 비교 켜짐 — 다음 질문부터 이름이 가려져요' : '블라인드 비교 꺼짐');
     });
     if (el.contextBar) el.contextBar.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('[data-act="summarize"]') : null;
@@ -4344,10 +4386,10 @@
         var ta2 = $('editTextarea');
         var v = ta2 ? ta2.value.trim() : '';
         if (!v && !(m.attachments && m.attachments.length)) { showToast('내용을 입력해 주세요'); return; }
-        if (state.streaming) { showToast('응답을 생성 중이에요. 먼저 ■ 중지해 주세요'); return; }
+        if (state.streaming) { showToast('응답을 생성 중이에요. 먼저 중지해 주세요'); return; }
         var mp = (s.model && s.model.provider) || m.provider;
         var mm = (s.model && s.model.model) || m.model;
-        if (!state.keys[mp]) { showToast('먼저 ⚙ API 설정에서 API 키를 넣어 주세요'); openSettings(); return; }
+        if (!state.keys[mp]) { showToast('먼저 API 설정에서 API 키를 넣어 주세요'); openSettings(); return; }
         m.content = v;
         s.messages = s.messages.slice(0, idx + 1);
         state.editingMsgId = null;
@@ -4365,8 +4407,8 @@
         return;
       }
       if (act === 'regen-msg') {
-        if (state.streaming) { showToast('응답을 생성 중이에요. 먼저 ■ 중지해 주세요'); return; }
-        if (!state.keys[m.provider]) { showToast('먼저 ⚙ API 설정에서 API 키를 넣어 주세요'); openSettings(); return; }
+        if (state.streaming) { showToast('응답을 생성 중이에요. 먼저 중지해 주세요'); return; }
+        if (!state.keys[m.provider]) { showToast('먼저 API 설정에서 API 키를 넣어 주세요'); openSettings(); return; }
         var lastIdx = -1;
         s.messages.forEach(function (x, i2) { if (x.role === 'assistant') lastIdx = i2; });
         if (lastIdx !== idx) return;
@@ -4492,7 +4534,7 @@
         s.updatedAt = Date.now();
         saveSessions();
         renderCompareRounds();
-        showToast('🏆 ' + (BADGE_TEXT[res.provider] || res.provider) + ' · ' + res.model + ' 답변에 투표했어요');
+        showToast((BADGE_TEXT[res.provider] || res.provider) + ' · ' + res.model + ' 답변에 투표했어요');
         return;
       }
     });
