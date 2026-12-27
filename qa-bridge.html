@@ -23,5 +23,28 @@
   <div class="cell"><div class="cap">1920×1080</div><div class="frame"><iframe id="f1920" src="./index.html?qa=1920" width="1920" height="1080"></iframe></div></div>
 </div>
 <div id="pre"></div>
+<script>
+/* 임시 QA: GitHub Pages max-age=600 캐시 때문에 iframe 안 styles.css가 옛 버전으로 남는 것 방지 — 쿼리로 강제 갱신 */
+(function () {
+  var CB = 'cb=' + Date.now();
+  function bust(fr) {
+    try {
+      var d = fr.contentDocument; if (!d) return;
+      var links = d.querySelectorAll('link[rel="stylesheet"]');
+      for (var i = 0; i < links.length; i++) {
+        var h = links[i].getAttribute('href') || '';
+        if (h.indexOf('styles.css') !== -1 && h.indexOf('cb=') === -1) links[i].setAttribute('href', './styles.css?' + CB);
+      }
+    } catch (e) {}
+  }
+  var frs = document.querySelectorAll('iframe');
+  for (var i = 0; i < frs.length; i++) {
+    (function (fr) {
+      fr.addEventListener('load', function () { bust(fr); });
+      try { if (fr.contentDocument && fr.contentDocument.readyState !== 'loading') bust(fr); } catch (e) {}
+    })(frs[i]);
+  }
+})();
+</script>
 </body>
 </html>
