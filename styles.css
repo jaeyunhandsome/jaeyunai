@@ -237,7 +237,7 @@ body.sb-drawer-open .sb-backdrop { display: block; }
 }
 .free-toggle:hover { border-color: var(--accent-line); color: var(--text); }
 .free-toggle.on { border-color: rgba(52, 211, 153, .5); background: rgba(52, 211, 153, .12); color: #6ee7b7; }
-.free-toggle.on::before { content: "✓"; font-size: 10px; }
+.free-toggle.on::before { content: ""; width: 11px; height: 11px; flex: 0 0 auto; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236ee7b7' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/contain no-repeat; }
 .mdl-top { display: flex; align-items: center; gap: 7px; padding: 3px 4px 6px; border-bottom: 1px solid var(--line); margin-bottom: 2px; min-width: 0; }
 .mdl-top-sub { font-size: 10.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .mdl-sec { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -669,8 +669,8 @@ body.mode-compare .attach-row { max-width: 1200px; }
 .guide { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
 .guide > summary { cursor: pointer; padding: 9px 12px; font-size: 13px; font-weight: 700; list-style: none; }
 .guide > summary::-webkit-details-marker { display: none; }
-.guide > summary::before { content: "▸ "; color: var(--accent); }
-.guide[open] > summary::before { content: "▾ "; }
+.guide > summary::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 5px; vertical-align: -1px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a78bfa' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E") center/contain no-repeat; transition: transform .15s; }
+.guide[open] > summary::before { transform: rotate(90deg); }
 .guide-body { padding: 0 12px 10px; display: flex; flex-direction: column; gap: 6px; }
 .guide-item { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; background: var(--card2); }
 .guide-item summary { cursor: pointer; font-size: 12.5px; font-weight: 600; line-height: 1.5; }
@@ -1026,3 +1026,34 @@ body.mode-compare .context-bar { max-width: 1200px; }
   .context-bar { font-size: 11px; }
   #exportMdBtn { padding-left: 7px; padding-right: 7px; }
 }
+
+/* ───────────────────────── 선형 SVG 아이콘 통일 ───────────────────────── */
+.ic { width: 15px; height: 15px; flex: 0 0 auto; display: inline-block; vertical-align: -2px; }
+.icon-btn .ic { width: 18px; height: 18px; vertical-align: middle; }
+.send-btn .ic { width: 17px; height: 17px; }
+.mode-btn, .sb-section-title, .sb-link, .cmp-toolbar-label, .modal-head h2,
+.settings-sec h3, .guide > summary, .trash-title, .syn-bar-title, .ctx-label,
+.sb-sync-label, .sb-bridge-label { display: flex; align-items: center; gap: 6px; }
+.mode-btn { justify-content: center; }
+.sb-link { justify-content: flex-start; }
+.sb-link .count { margin-left: auto; }
+.sb-settings { justify-content: flex-start; }
+.sb-settings .key-mini { margin-left: auto; }
+.top-mode-ic, .sess-ic, .sb-quota-ic, .quota-bar-ic, .blind-badge, .syn-badge,
+.sb-quota-caret, .quota-bar-caret, .model-caret, .mdl-sec-caret, .pick-sec-caret {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+}
+.top-mode-ic .ic { width: 16px; height: 16px; }
+.sess-ic { color: var(--muted); }
+.sess-ic .ic { width: 15px; height: 15px; }
+.sb-quota-caret .ic, .quota-bar-caret .ic { width: 13px; height: 13px; }
+.model-caret .ic { width: 13px; height: 13px; }
+.mdl-sec-caret .ic, .pick-sec-caret .ic { width: 12px; height: 12px; }
+.mdl-check { display: inline-flex; align-items: center; justify-content: center; }
+.vote-tag, .st-stop, .msg-stopped, .key-issue { display: inline-flex; align-items: center; gap: 4px; }
+.preset-name .ic { vertical-align: -1px; }
+.note .ic { vertical-align: -2px; margin-right: 2px; }
+.welcome-hint .ic { vertical-align: -2px; }
+.status-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--dim); margin-right: 5px; vertical-align: 0; flex: 0 0 auto; }
+.status-dot.on { background: #4ade80; border-color: #4ade80; }
+.prov-status, .pick-ok, .pick-off { display: inline-flex; align-items: center; }

@@ -881,7 +881,7 @@
     var friendly;
     if (st === 0) friendly = '네트워크 오류예요. 인터넷 연결과 CORS 설정을 확인하세요.';
     else if (st === 400) friendly = '요청이 거부됐어요. 모델 ID와 설정을 확인하세요.';
-    else if (st === 401 || st === 403) friendly = 'API 키가 올바르지 않거나 권한이 없어요. ⚙ API 설정에서 키를 확인하세요.';
+    else if (st === 401 || st === 403) friendly = 'API 키가 올바르지 않거나 권한이 없어요. API 설정에서 키를 확인하세요.';
     else if (st === 402) friendly = '크레딧이 부족해요. 제공사 잔액을 확인하세요.';
     else if (st === 404) friendly = '모델을 찾을 수 없어요. 모델 ID를 확인하거나 모델 목록을 다시 불러오세요.';
     else if (st === 429) friendly = '요청 한도(속도·할당량)를 초과했어요. 잠시 후 다시 시도하세요.';
@@ -1716,7 +1716,7 @@
     return splitFreePaid(groups);
   }
 
-  /* ================================================== ✨ 답변 합성(심사·합성 모드)
+  /* ============================================================
    * 비교 턴의 완료된 답변(2개 이상)을 한 모델(심사 모델)에게 보내 좋은 점은 남기고
    * 오류·군더더기는 버린 하나의 최선의 답변으로 합성한다. 모두 순수 로직(QuickJS 테스트 가능). */
 
@@ -1905,11 +1905,11 @@
   function keyLinks() {
     return PROVIDER_IDS.map(function (p) {
       var pr = PROVIDERS[p];
-      return { provider: p, url: pr.keyUrl, label: '키 발급 ↗' };
+      return { provider: p, url: pr.keyUrl, label: '키 발급' };
     });
   }
 
-  /* ===================================================== ☁ Firebase 동기화 (순수 로직)
+  /* ============================================================
    *  - 기본 연결: jaeyunstudy-df3d9 (공개 클라이언트 설정 — 비밀 키 아님 · 접근 제어는 Firestore 규칙)
    *  - 격리 경로: users/{uid}/jaeyunai/state (+ 청크 users/{uid}/jaeyunai_chunks/c_0..)
    *     → jaeyunstudy 의 users/{uid}/app/state · sync_chunks 와 절대 겹치지 않는다.
@@ -2335,7 +2335,7 @@
     return msg || '동기화 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.';
   }
 
-  /* ===================================================== 📊 남은 한도 (Quota · Rate limit)
+  /* ============================================================
    *  - OpenRouter: GET https://openrouter.ai/api/v1/key (Authorization: Bearer <key>)
    *      data.free_model_daily_requests { used, limit, remaining } — UTC 자정(= 한국시간 오전 9시)에 리셋.
    *      data.limit_remaining(USD)은 값이 있을 때만(한도가 있는 키) 표시.
@@ -2630,7 +2630,7 @@
     var cds = activeCooldowns(input.rateLimited, now);
     if (cds.length) {
       var max = cds[cds.length - 1]; /* 만료가 가장 늦은 것 = 완전히 풀리는 시각 */
-      var prefix = '⏳ 429' + (cds.length > 1 ? ' ' + cds.length + '개' : '') + ' · ';
+      var prefix = '429' + (cds.length > 1 ? ' ' + cds.length + '개' : '') + ' · ';
       var cdText = formatCooldown(max.until - now);
       chips.push({
         id: 'cooldown', text: prefix + cdText, prefix: prefix, cdText: cdText, until: max.until, tone: 'warn',

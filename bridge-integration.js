@@ -50,8 +50,8 @@
   /* ---------- UI ---------- */
   function inject() {
     if (el('jbBtn')) return;
-    /* 트리거는 떠 있는 버튼이 아니라 레이아웃 안에 고정: PC는 왼쪽 사이드바 하단(⚙ API 설정 바로 위),
-       모바일은 상단바 🔧 아이콘 — 입력창·전송 버튼과 절대 겹치지 않는다. */
+    /* 트리거는 떠 있는 버튼이 아니라 레이아웃 안에 고정: PC는 왼쪽 사이드바 하단(API 설정 바로 위),
+       모바일은 상단바 아이콘 — 입력창·전송 버튼과 절대 겹치지 않는다. */
     const btn = document.createElement('button');
     btn.id = 'jbBtn';
     btn.type = 'button';
@@ -59,7 +59,7 @@
     btn.title = '내 PC 파일·명령 연결 (무료 로컬 브리지)';
     btn.setAttribute('aria-controls', 'jbPanel');
     btn.setAttribute('aria-expanded', 'false');
-    btn.innerHTML = '<span class="sb-bridge-label">🔧 코딩 브리지</span><span class="sb-bridge-tag">무료 · 로컬</span>';
+    btn.innerHTML = '<span class="sb-bridge-label"><svg class="ic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3z"/></svg> 코딩 브리지</span><span class="sb-bridge-tag">무료 · 로컬</span>';
     const foot = document.querySelector('.sb-foot');
     const settingsBtn = el('settingsBtn');
     if (foot && settingsBtn && settingsBtn.parentNode === foot) foot.insertBefore(btn, settingsBtn);
@@ -70,7 +70,7 @@
     topBtn.id = 'jbTopBtn';
     topBtn.type = 'button';
     topBtn.className = 'icon-btn jb-top-btn';
-    topBtn.textContent = '🔧';
+    topBtn.innerHTML = '<svg class="ic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3z"/></svg>';
     topBtn.title = '코딩 브리지';
     topBtn.setAttribute('aria-label', '코딩 브리지 열기');
     topBtn.setAttribute('aria-controls', 'jbPanel');
@@ -87,11 +87,11 @@
     p.className = 'jb-panel';
     p.hidden = true;
     p.setAttribute('role', 'dialog');
-    p.setAttribute('aria-label', '🔧 코딩 브리지');
+    p.setAttribute('aria-label', '코딩 브리지');
     p.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-        <b>🔧 코딩 브리지 <span style="color:#a78bfa;font-size:11px">무료 · 로컬</span></b>
-        <button type="button" id="jbClose" style="background:none;border:0;color:#9aa5b6;font-size:16px;cursor:pointer">✕</button>
+        <b><svg class="ic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3z"/></svg> 코딩 브리지 <span style="color:#a78bfa;font-size:11px">무료 · 로컬</span></b>
+        <button type="button" id="jbClose" aria-label="코딩 브리지 닫기" style="background:none;border:0;color:#9aa5b6;cursor:pointer;display:inline-flex;padding:4px"><svg class="ic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
       <div id="jbState" style="font-size:12px;color:#8b96a8;margin-bottom:10px">${enabled ? '연결 시도 중…' : '꺼짐 — 연결하면 파일 컨텍스트·직접 적용 가능'}</div>
       <div style="display:grid;gap:6px;margin-bottom:10px">
@@ -104,19 +104,19 @@
       </div>
       <div id="jbTree" style="max-height:200px;overflow:auto;border:1px solid #2b3446;border-radius:7px;padding:6px;font-size:12px;color:#8b96a8">연결하면 프로젝트 파일 목록이 나옵니다.</div>
       <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
-        <button type="button" id="jbCopyCtx" style="background:#1b2230;color:#e8edf4;border:1px solid #2b3446;border-radius:7px;padding:5px 9px;cursor:pointer">📦 컨텍스트 복사</button>
-        <button type="button" id="jbApply" style="background:#1b2230;color:#e8edf4;border:1px solid #2b3446;border-radius:7px;padding:5px 9px;cursor:pointer">⚡ 마지막 답변 파일로 적용</button>
-        <button type="button" id="jbRun" style="background:#1b2230;color:#e8edf4;border:1px solid #2b3446;border-radius:7px;padding:5px 9px;cursor:pointer">▶ npm test</button>
+        <button type="button" id="jbCopyCtx" style="background:#1b2230;color:#e8edf4;border:1px solid #2b3446;border-radius:7px;padding:5px 9px;cursor:pointer"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></svg> 컨텍스트 복사</button>
+        <button type="button" id="jbApply" style="background:#1b2230;color:#e8edf4;border:1px solid #2b3446;border-radius:7px;padding:5px 9px;cursor:pointer"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7z"/></svg> 마지막 답변 파일로 적용</button>
+        <button type="button" id="jbRun" style="background:#1b2230;color:#e8edf4;border:1px solid #2b3446;border-radius:7px;padding:5px 9px;cursor:pointer"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 4 14 8-14 8z"/></svg> npm test</button>
       </div>
       <p style="color:#8b96a8;font-size:11px;margin:8px 0 0">모델 답변에 <code>\`\`\`file:경로\`\`\`</code> 코드블록을 쓰면 실제 파일로 저장합니다.</p>
       <div style="margin-top:10px;padding-top:10px;border-top:1px solid #2b3446">
-        <b style="font-size:12px">🚀 자율 루프 <span style="color:#8b96a8;font-size:11px;font-weight:400">(코드 작성 → 파일 저장 → 테스트 → 실패 재요청)</span></b>
+        <b style="font-size:12px"><svg class="ic" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2.1-.1-2.9-.8-.8-2.1-.8-2.9-.1z"/><path d="m12 15-3-3a22 22 0 0 1 2-4A12.9 12.9 0 0 1 22 2c0 2.7-.9 7.5-6 11a22.4 22.4 0 0 1-4 2z"/><path d="M9 12H4s.6-3 2-4c1.6-1.1 5 0 5 0M12 15v5s3-.6 4-2c1.1-1.6 0-5 0-5"/></svg> 자율 루프 <span style="color:#8b96a8;font-size:11px;font-weight:400">(코드 작성 → 파일 저장 → 테스트 → 실패 재요청)</span></b>
         <div style="display:grid;gap:6px;margin-top:6px">
           <input id="jbAgentTask" type="text" placeholder="작업 요청 (예: README에 브리지 사용법 추가)" style="background:#0c1017;color:#e8edf4;border:1px solid #2b3446;border-radius:7px;padding:6px 8px;font:inherit">
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <input id="jbAgentModel" type="text" value="${esc(cfg.agentModel || 'qwen2.5-coder:7b')}" placeholder="로컬 모델 ID" style="flex:1;min-width:120px;background:#0c1017;color:#e8edf4;border:1px solid #2b3446;border-radius:7px;padding:6px 8px;font:inherit">
             <input id="jbAgentTest" type="text" placeholder="검증 명령 (선택)" style="flex:1;min-width:100px;background:#0c1017;color:#e8edf4;border:1px solid #2b3446;border-radius:7px;padding:6px 8px;font:inherit">
-            <button type="button" id="jbAgentBtn" style="background:#4ade80;color:#0b0d12;border:0;border-radius:7px;padding:6px 10px;font-weight:600;cursor:pointer">🚀 실행</button>
+            <button type="button" id="jbAgentBtn" style="background:#4ade80;color:#0b0d12;border:0;border-radius:7px;padding:6px 10px;font-weight:600;cursor:pointer"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2.1-.1-2.9-.8-.8-2.1-.8-2.9-.1z"/><path d="m12 15-3-3a22 22 0 0 1 2-4A12.9 12.9 0 0 1 22 2c0 2.7-.9 7.5-6 11a22.4 22.4 0 0 1-4 2z"/><path d="M9 12H4s.6-3 2-4c1.6-1.1 5 0 5 0M12 15v5s3-.6 4-2c1.1-1.6 0-5 0-5"/></svg> 실행</button>
           </div>
           <pre id="jbAgentOut" style="max-height:170px;overflow:auto;margin:0;padding:8px;border-radius:7px;background:#0c1017;border:1px solid #2b3446;color:#cbd5e1;font:11px/1.5 monospace;white-space:pre-wrap">(자율 루프 로그)</pre>
         </div>
@@ -176,15 +176,15 @@
       save();
       const out = el('jbAgentOut');
       el('jbAgentBtn').disabled = true;
-      out.textContent = '🚀 자율 루프 실행 중… (파일 생성 → 실제 저장 → 검증 → 실패 시 재요청)';
+      out.textContent = '자율 루프 실행 중… (파일 생성 → 실제 저장 → 검증 → 실패 시 재요청)';
       try {
         const d = await api('/api/agent', 'POST', {
           task, paths: [...checked], model,
           testCommand: el('jbAgentTest').value.trim(),
           maxIterations: 3
         });
-        out.textContent = (d.ok ? '✅ 완료\n' : '⚠ 최대 반복 도달 / 미완료\n') + d.steps.map(s => {
-          const ap = s.applied.map(a => '  ' + (a.ok === false ? '✕' : '✓') + ' ' + a.path + (a.ok === false ? ' (' + a.error + ')' : '')).join('\n');
+        out.textContent = (d.ok ? '완료\n' : '최대 반복 도달 / 미완료\n') + d.steps.map(s => {
+          const ap = s.applied.map(a => '  ' + (a.ok === false ? '[실패]' : '[완료]') + ' ' + a.path + (a.ok === false ? ' (' + a.error + ')' : '')).join('\n');
           const t = s.test ? ('\n  테스트: ' + (s.test.ok ? '성공' : '실패') + '\n' + ((s.test.stdout || '') + (s.test.stderr || '')).slice(-1500)) : '';
           return '── 반복 ' + s.iteration + '\n' + ap + t + '\n' + s.reply.slice(0, 1500);
         }).join('\n\n');
@@ -221,10 +221,10 @@
       if (!checked.size) checked = new Set(textFiles.slice(0, 40));
       save();
       renderTree();
-      el('jbState').innerHTML = '<span style="color:#4ade80">● 연결됨</span> · ' + esc(d.root);
+      el('jbState').innerHTML = '<span style="color:#4ade80">연결됨</span> · ' + esc(d.root);
       toast('코딩 브리지 연결 완료');
     } catch (e) {
-      el('jbState').innerHTML = '<span style="color:#f87171">✕ 연결 실패</span> · ' + esc(e.message);
+      el('jbState').innerHTML = '<span style="color:#f87171">연결 실패</span> · ' + esc(e.message);
       toast('브리지 연결 실패: ' + e.message);
     }
   }
