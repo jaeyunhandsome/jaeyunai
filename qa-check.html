@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JaeyunAI 임시 QA — ✨ 답변 합성 바·카드 320/360/390/1920 가로 넘침</title>
+<style>
+  body { background:#090c10; color:#e8edf4; font-family:monospace; margin:10px; }
+  .row { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-start; }
+  iframe { border:1px solid #2a3342; background:#090c10; }
+  pre { white-space:pre-wrap; font-size:12px; }
+</style>
+</head>
+<body>
+<h3>JaeyunAI 임시 QA — ✨ 답변 합성(심사) 모드 (검증 후 제거)</h3>
+<div class="row" id="frames"></div>
+<pre id="out">measuring…</pre>
+<script>
+(function(){
+  var WIDTHS = [320, 360, 390, 1920];
+  var HEIGHT = 900;
+  var LS = ['jai_keys_v1','jai_sessions_v1','jai_settings_v1','jai_trash_v1','jai_active_v1'];
+  var snap = {};
+  LS.forEach(function(k){ try { snap[k] = localStorage.getItem(k); } catch(e){} });
+  function restore(){
+    LS.forEach(function(k){ try { if (snap[k] === null) localStorage.removeItem(k); else localStorage.setItem(k, snap[k]); } catch(e){} });
+  }
+  var longSyn = [
+    '### 공통 핵심',
+    '- 삼투압과 확산 모두 입자의 무작위 운동에서 비롯된다.',
+    '- 확산은 농도 기울기를 따라 입자가 퍼지는 현상이고, 삼투압은 반투막을 사이에 두고 용매가 이동하는 힘이다.',
+    '- 핵심 차이는 **반투막(용질 통과 여부)** 이다. 긴 URL 테스트: https://example.com/very/long/path/without/any/spaces/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    '',
+    '### 모델별 장단점 · 엇갈린 지점',
+    '- **[gpt-6.2-sol · ChatGPT (OpenAI)]** — 장점: 두 개념을 압력과 현상으로 정확히 구분. 빠진 점: 구체적 예시 없음.',
+    '- **[gemini-3.5-flash-lite · Gemini]** — 장점: 반투막 통과 여부라는 핵심 차이를 짚음. 군더더기: 예시 부족.',
+    '- **[claude-sonnet-5-6 · Claude (Anthropic)]** — 장점: 잉크와 소금물 예시로 직관적.',
+    '',
+    '### 최선의 최종 답변',
+    '**삼투압**과 **확산**은 모두 입자의 무작위 운동에서 비롯되지만 방향과 대상이 다릅니다.',
+    '',
+    '- **확산**: 용질과 용매 모두가 농도가 높은 곳에서 낮은 곳으로 스스로 퍼지는 현상.',
+    '- **삼투압**: 반투막이 용질의 통과를 막을 때, 용매(물)가 용질 농도가 낮은 쪽에서 높은 쪽으로 이동하려는 힘.',
+    '',
+    '정리하면 **확산은 입자가 직접 퍼지는 것**, **삼투압은 반투막을 사이에 두고 용매만 이동해 생기는 압력**이라는 점이 핵심 차이입니다.'
+  ].join('\n');
+  var qaState = {
+    keys: { openrouter: 'qa-or-key', gemini: 'qa-gm-key', openai: 'qa-oa-key', anthropic: 'qa-an-key' },
+    settings: {
+      systemPrompt: '', temperature: 0.7,
+      models: { openrouter: 'openrouter/free', gemini: 'gemini-3.5-flash-lite', openai: 'gpt-6.2-sol', anthropic: 'claude-sonnet-5-6' },
+      customModels: {}, modelLists: {},
+      cmpSelection: [{ provider: 'openai', model: 'gpt-6.2-sol' }, { provider: 'gemini', model: 'gemini-3.5-flash-lite' }, { provider: 'anthropic', model: 'claude-sonnet-5-6' }],
+      synthesisJudge: { provider: 'openrouter', model: 'nvidia/nemotron-3-ultra-550b-a55b:free' }
+    },
+    sessions: [{
+      id: 'cmp_qa1', mode: 'compare', title: '합성 QA 세션', createdAt: 1, updatedAt: 2,
+      models: [{ provider: 'openai', model: 'gpt-6.2-sol' }, { provider: 'gemini', model: 'gemini-3.5-flash-lite' }, { provider: 'anthropic', model: 'claude-sonnet-5-6' }],
+      rounds: [{
+        id: 'rnd_qa1', prompt: '삼투압과 확산의 차이를 중학생도 이해하게 설명해 줘.', createdAt: 1,
+        results: [
+          { resKey: 'openai|gpt-6.2-sol', provider: 'openai', model: 'gpt-6.2-sol', text: '삼투압은 반투막을 사이에 두고 물(용매)이 농도가 낮은 쪽에서 높은 쪽으로 이동하려는 압력이고, 확산은 입자가 농도 기울기를 따라 퍼지는 현상입니다.', status: 'done', elapsedMs: 187, chars: 107, tokens: 70 },
+          { resKey: 'gemini|gemini-3.5-flash-lite', provider: 'gemini', model: 'gemini-3.5-flash-lite', text: '**삼투압**은 반투막이 용질의 이동을 막을 때 용매가 이동하는 힘이에요. **확산**은 용질·용매 모두가 농도 차이를 줄이려 스스로 퍼지는 현상이에요.', status: 'done', elapsedMs: 212, chars: 106, tokens: 66 },
+          { resKey: 'anthropic|claude-sonnet-5-6', provider: 'anthropic', model: 'claude-sonnet-5-6', text: '삼투압과 확산은 모두 무작위 운동 때문에 일어납니다. 확산은 용질이 직접 퍼지는 것이고, 삼투압은 반투막을 사이에 두고 용매만 이동해 생기는 압력입니다.', status: 'done', elapsedMs: 217, chars: 132, tokens: 86 }
+        ],
+        synthesis: {
+          id: 'syn_qa1', provider: 'openrouter', model: 'nvidia/nemotron-3-ultra-550b-a55b:free', text: longSyn,
+          status: 'done', error: '', elapsedMs: 5000, chars: longSyn.length, tokens: 461,
+          startedAt: 10, createdAt: 10, finishedAt: 5010, sourceCount: 3,
+          sourceKeys: ['openai|gpt-6.2-sol', 'gemini|gemini-3.5-flash-lite', 'anthropic|claude-sonnet-5-6']
+        }
+      }]
+    }],
+    trash: [], active: { chat: null, compare: 'cmp_qa1' }
+  };
+  try {
+    localStorage.setItem('jai_keys_v1', JSON.stringify(qaState.keys));
+    localStorage.setItem('jai_settings_v1', JSON.stringify(qaState.settings));
+    localStorage.setItem('jai_sessions_v1', JSON.stringify(qaState.sessions));
+    localStorage.setItem('jai_trash_v1', '[]');
+    localStorage.setItem('jai_active_v1', JSON.stringify(qaState.active));
+  } catch (e) {}
+
+  var results = [];
+  var host = document.getElementById('frames');
+
+  function runFrame(W, done){
+    var f = document.createElement('iframe');
+    f.width = W; f.height = HEIGHT; f.style.width = W + 'px';
+    f.src = './index.html?qa=' + W + '&cb=' + Date.now();
+    host.appendChild(f);
+    f.addEventListener('load', function(){
+      var win = f.contentWindow, doc = f.contentDocument;
+      var n = 0;
+      (function wait(){
+        if (!win.JAI_APP_READY && n++ < 200) return setTimeout(wait, 50);
+        var r = { w: W, ready: !!win.JAI_APP_READY, vw: win.innerWidth, vh: win.innerHeight };
+        function ov(){ return Math.max(doc.documentElement.scrollWidth - win.innerWidth, doc.body.scrollWidth - doc.body.clientWidth); }
+        function rectOf(el){ if (!el) return null; var b = el.getBoundingClientRect(); return { left: Math.round(b.left), right: Math.round(b.right), top: Math.round(b.top), bottom: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; }
+        function inside(rc){ return !!rc && rc.left >= -0.5 && rc.right <= win.innerWidth + 0.5; }
+        function sw(el){ return el ? el.scrollWidth - el.clientWidth : null; }
+        try {
+          r.homeOverflow = ov();
+          doc.getElementById('modeCompareBtn').click();
+          r.compareOverflow = ov();
+          var round = doc.querySelector('.cmp-round');
+          var bar = doc.querySelector('.syn-bar');
+          var card = doc.querySelector('.synthesis-card');
+          var sel = doc.querySelector('.syn-judge-select');
+          var ctrl = doc.querySelector('.syn-bar-ctrl');
+          var goBtn = doc.querySelector('[data-act="syn-run"]');
+          r.hasBar = !!bar; r.hasCard = !!card; r.hasSelect = !!sel;
+          r.barRect = rectOf(bar); r.barInside = inside(r.barRect); r.barScrollOverflow = sw(bar);
+          r.cardRect = rectOf(card); r.cardInside = inside(r.cardRect); r.cardScrollOverflow = sw(card);
+          r.judgeRect = rectOf(doc.querySelector('.syn-judge')); r.judgeInside = inside(r.judgeRect);
+          r.selectRect = rectOf(sel); r.selectInside = inside(r.selectRect); r.selectOverflow = sw(sel);
+          r.ctrlOverflow = sw(ctrl);
+          r.btnRect = rectOf(goBtn); r.btnInside = inside(r.btnRect); r.btnText = goBtn ? goBtn.textContent : '';
+          r.btnDisabled = goBtn ? goBtn.disabled : null;
+          r.judgeBrand = (doc.querySelector('.syn-judge-ic svg') || { getAttribute: function(){ return null; } }).getAttribute('data-brand');
+          r.judgeValue = sel ? sel.value : null;
+          r.judgeTag = (doc.querySelector('.syn-judge-tag') || {}).textContent || null;
+          r.headings = Array.prototype.map.call(doc.querySelectorAll('.syn-body h4'), function(h){ return h.textContent; });
+          r.bodyOverflow = sw(doc.querySelector('.syn-body'));
+          r.footOverflow = sw(doc.querySelector('.syn-foot'));
+          r.actionsOverflow = sw(doc.querySelector('.syn-actions'));
+          var acts = doc.querySelectorAll('.syn-actions button');
+          r.actionCount = acts.length;
+          r.actionMaxRight = Math.max.apply(null, Array.prototype.map.call(acts, function(b){ return Math.round(b.getBoundingClientRect().right); }));
+          r.allActionsInside = Array.prototype.every.call(acts, function(b){ return inside(rectOf(b)); });
+          r.statText = (doc.querySelector('[data-syn-stat]') || {}).textContent || '';
+          r.elapsedText = (doc.querySelector('[data-syn-elapsed]') || {}).textContent || '';
+          r.compareDocOverflow = ov();
+          /* 합성 1개(답변 1개) 상태의 힌트 줄도 같은 폭에서 확인: 두 번째 라운드를 1개 완료로 주입 */
+          var st = JSON.parse(win.localStorage.getItem('jai_sessions_v1'));
+          var s = st[0];
+          s.rounds.push({ id: 'rnd_qa2', prompt: '확산 속도에 영향을 주는 요인은?', createdAt: 2, results: [
+            { resKey: 'openai|gpt-6.2-sol', provider: 'openai', model: 'gpt-6.2-sol', text: '온도, 농도 차이, 입자 크기 등입니다.', status: 'done', elapsedMs: 50, chars: 20, tokens: 12 },
+            { resKey: 'gemini|gemini-3.5-flash-lite', provider: 'gemini', model: 'gemini-3.5-flash-lite', text: '', status: 'error', error: 'mock error', elapsedMs: 10, chars: 0, tokens: 0 }
+          ] });
+          win.localStorage.setItem('jai_sessions_v1', JSON.stringify(st));
+          var loaded2 = false;
+          f.addEventListener('load', function () {
+            if (loaded2) return;
+            loaded2 = true;
+            win = f.contentWindow; doc = f.contentDocument;
+            var n2 = 0;
+            (function wait2(){
+              if (!win.JAI_APP_READY && n2++ < 200) return setTimeout(wait2, 50);
+              try {
+                doc.getElementById('modeCompareBtn').click();
+                var bar2 = doc.querySelector('.syn-bar');
+                var go2 = doc.querySelector('[data-act="syn-run"]');
+                r.hintBarRect = rectOf(bar2); r.hintBarInside = inside(r.hintBarRect); r.hintBarOverflow = sw(bar2);
+                r.hintText = (doc.querySelector('.syn-hint') || {}).textContent || '';
+                r.hintBtnDisabled = go2 ? go2.disabled : null;
+                r.hintBtnInside = inside(rectOf(go2));
+                r.hintDocOverflow = ov();
+                r.roundCount = doc.querySelectorAll('.cmp-round').length;
+                r.oldCardRerunDisabled = (doc.querySelector('[data-act="syn-rerun"]') || {}).disabled;
+              } catch (e2) { r.error2 = String(e2 && e2.stack || e2); }
+              f.remove();
+              done(r);
+            })();
+          });
+          f.contentWindow.location.reload();
+        } catch (e) { r.error = String(e && e.stack || e); f.remove(); done(r); }
+      })();
+    });
+  }
+
+  var i = 0;
+  (function next(){
+    if (i >= WIDTHS.length) {
+      restore();
+      results.sort(function(a, b){ return a.w - b.w; });
+      window.__QA_RESULTS = results;
+      document.getElementById('out').textContent = JSON.stringify(results, null, 1);
+      window.QA_DONE = true;
+      return;
+    }
+    var w = WIDTHS[i++];
+    runFrame(w, function(r){ results.push(r); setTimeout(next, 150); });
+  })();
+})();
+</script>
+</body>
+</html>
