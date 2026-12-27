@@ -49,10 +49,12 @@
         { id: 'deepseek/deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash' },
         { id: 'meta-llama/llama-4-maverick', label: 'Llama 4 Maverick' },
         { id: 'upstage/solar-pro4', label: 'Solar Pro 4' },
-        { id: 'prime-intellect/intellect-4:free', label: 'INTELLECT-4', tag: '무료' },
+        { id: 'openai/gpt-4o-mini', label: 'GPT-4o mini' },
         { id: 'google/gemma-4-31b-it:free', label: 'Gemma 4 31B', tag: '무료' },
+        { id: 'google/gemma-4-26b-a4b-it:free', label: 'Gemma 4 26B A4B', tag: '무료' },
+        { id: 'nvidia/nemotron-3-ultra-550b-a55b:free', label: 'Nemotron 3 Ultra (free)', tag: '무료' },
         { id: 'nvidia/nemotron-3.5-super-vl:free', label: 'Nemotron 3.5 Super VL', tag: '무료' },
-        { id: 'openai/gpt-4o-mini', label: 'GPT-4o mini' }
+        { id: 'z-ai/glm-5.3:free', label: 'GLM 5.3 (free)', tag: '무료' }
       ]
     },
     gemini: {
@@ -115,11 +117,26 @@
     }
   };
 
-  /* 무료 여부(배지 표시용) */
-  function isFreeModel(provider, model) {
-    var m = String(model || '');
-    if (provider === 'openrouter') {
-      return m === 'openrouter/free' || /:free$/i.test(m);
+  /* 무료 여부 — 돈이 안 드는 모델만 '무료'로 본다.
+   *  - Gemini 직접 제공사 → 무료 티어(무료)
+   *  - OpenRouter → openrouter/free · ':free' 접미사 · 실시간 메타데이터 pricing.prompt/completion 이 0 → 무료
+   *  - OpenAI·Anthropic 직접 · 그 밖의 OpenRouter 모델 → 유료 */
+  function isZeroPrice(v) {
+    if (v === null || v === undefined || typeof v === 'object' || typeof v === 'boolean') return false;
+    if (typeof v === 'number') return v === 0;
+    return /^0+(?:\.0+)?$/.test(String(v).trim());
+  }
+
+  function isFreeModel(provider, model, meta) {
+    var p = String(provider == null ? '' : provider).toLowerCase();
+    var m = String(model == null ? '' : model);
+    if (p === 'gemini') return true;
+    if (p !== 'openrouter') return false;
+    if (m === 'openrouter/free' || /:free$/i.test(m)) return true;
+    if (meta && typeof meta === 'object') {
+      if (meta.free === true) return true;
+      var pr = (meta.pricing && typeof meta.pricing === 'object') ? meta.pricing : meta;
+      if (pr && isZeroPrice(pr.prompt) && isZeroPrice(pr.completion)) return true;
     }
     return false;
   }
@@ -172,7 +189,9 @@
             var it = list[i];
             if (!it || typeof it.id !== 'string' || !it.id || seen[it.id]) continue;
             seen[it.id] = true;
-            clean.push({ id: it.id.slice(0, 200), name: String(it.name || it.id).slice(0, 200), tag: typeof it.tag === 'string' ? it.tag.slice(0, 12) : undefined });
+            var cleanItem = { id: it.id.slice(0, 200), name: String(it.name || it.id).slice(0, 200), tag: typeof it.tag === 'string' ? it.tag.slice(0, 12) : undefined };
+            if (it.free === true) cleanItem.free = true;
+            clean.push(cleanItem);
           }
           out.modelLists[p] = clean;
         }
@@ -200,18 +219,20 @@
     if (!p) return [];
     var list = [];
     var seen = {};
-    function add(id, label, tag) {
+    function add(id, label, tag, free) {
       if (!id || seen[id]) return;
       seen[id] = true;
-      list.push({ id: id, label: label || id, tag: tag || '' });
+      var item = { id: id, label: label || id, tag: tag || '' };
+      if (free) item.free = true;
+      list.push(item);
     }
     var st = settings || defaultSettings();
     if (st.models && st.models[provider]) add(st.models[provider], st.models[provider], '현재');
     if (st.customModels && st.customModels[provider]) add(st.customModels[provider], st.customModels[provider], '직접');
-    p.presets.forEach(function (pr) { add(pr.id, pr.label, pr.tag || ''); });
+    p.presets.forEach(function (pr) { add(pr.id, pr.label, pr.tag || '', pr.tag === '무료'); });
     var fetched = st.modelLists && st.modelLists[provider];
     if (fetched && fetched.length) {
-      fetched.forEach(function (m) { add(m.id, m.name || m.id, m.tag || ''); });
+      fetched.forEach(function (m) { add(m.id, m.name || m.id, m.tag || '', m.free === true || m.tag === '무료'); });
     }
     return list;
   }
@@ -472,11 +493,12 @@
   function parseModelList(provider, json) {
     var out = [];
     var seen = {};
-    function add(id, name, tag) {
+    function add(id, name, tag, free) {
       if (!id || seen[id]) return;
       seen[id] = true;
       var item = { id: String(id), name: String(name || id) };
       if (tag) item.tag = tag;
+      if (free) item.free = true;
       out.push(item);
     }
     if (!json || typeof json !== 'object') return out;
@@ -485,10 +507,8 @@
         if (!m || !m.id) return;
         var arch = m.architecture || {};
         if (arch.output_modalities && arch.output_modalities.indexOf('text') === -1) return;
-        var pricing = m.pricing || {};
-        var free = m.id === 'openrouter/free' || /:free$/i.test(m.id) ||
-          (String(pricing.prompt) === '0' && String(pricing.completion) === '0');
-        add(m.id, m.name || m.id, free ? '무료' : '');
+        var free = isFreeModel('openrouter', m.id, m);
+        add(m.id, m.name || m.id, free ? '무료' : '', free);
       });
     } else if (provider === 'openai') {
       (json.data || []).forEach(function (m) {
@@ -1263,7 +1283,7 @@
           id: o.id,
           label: o.label || o.id,
           tag: o.tag === '현재' ? '기본' : (o.tag === '__cur' ? '현재' : (o.tag || '')),
-          free: isFreeModel(p, o.id) || o.tag === '무료',
+          free: isFreeModel(p, o.id, o),
           brand: modelBrand(p, o.id),
           routedOr: p === 'openrouter',
           selected: !!(curMatch && cur.model === o.id)
@@ -1272,6 +1292,53 @@
       out.push({ provider: p, rows: rows });
     });
     return out;
+  }
+
+  /* 행 그룹들을 무료 / 유료 두 섹션으로 나눈다. 무료 섹션이 항상 먼저. */
+  function splitFreePaid(groups) {
+    var free = { kind: 'free', label: '무료', count: 0, groups: [] };
+    var paid = { kind: 'paid', label: '유료', count: 0, groups: [] };
+    (Array.isArray(groups) ? groups : []).forEach(function (g) {
+      var fg = [];
+      var pg = [];
+      (g.rows || []).forEach(function (r) { if (r.free) fg.push(r); else pg.push(r); });
+      if (fg.length) { free.groups.push({ provider: g.provider, rows: fg }); free.count += fg.length; }
+      if (pg.length) { paid.groups.push({ provider: g.provider, rows: pg }); paid.count += pg.length; }
+    });
+    return { free: free, paid: paid };
+  }
+
+  /* 채팅 드롭다운: 제공사별 그룹을 무료/유료 섹션으로 나눈 데이터 */
+  function chatModelSections(providers, settings, cur) {
+    return splitFreePaid(chatModelMenuData(providers, settings, cur));
+  }
+
+  /* ⚖ 비교 선택 목록: 키 없는 제공사도 포함해 모든 제공사 모델을 무료/유료 섹션으로 */
+  function modelPickerSections(settings, limit) {
+    var st = settings || defaultSettings();
+    var lim = Number(limit) > 0 ? Number(limit) : 36;
+    var groups = [];
+    PROVIDER_IDS.forEach(function (p) {
+      var opts = modelOptions(p, st).slice(0, lim);
+      var seen = {};
+      var rows = [];
+      opts.forEach(function (o) {
+        if (!o || !o.id || seen[o.id]) return;
+        seen[o.id] = true;
+        rows.push({
+          provider: p,
+          id: o.id,
+          label: o.label || o.id,
+          tag: o.tag === '현재' ? '기본' : (o.tag || ''),
+          free: isFreeModel(p, o.id, o),
+          brand: modelBrand(p, o.id),
+          routedOr: p === 'openrouter',
+          selected: false
+        });
+      });
+      groups.push({ provider: p, rows: rows });
+    });
+    return splitFreePaid(groups);
   }
 
   /* 커스텀 드롭다운 키보드 이동: active(0..count-1, -1=없음), count, key → { index, action }
@@ -1752,7 +1819,12 @@
     MODEL_BRAND_COLORS: MODEL_BRAND_COLORS,
     modelBrand: modelBrand,
     modelBrandIconSvg: modelBrandIconSvg,
+    isFreeModel: isFreeModel,
+    isZeroPrice: isZeroPrice,
     chatModelMenuData: chatModelMenuData,
+    chatModelSections: chatModelSections,
+    modelPickerSections: modelPickerSections,
+    splitFreePaid: splitFreePaid,
     modelMenuNav: modelMenuNav,
     keyLinks: keyLinks,
     Sync: {

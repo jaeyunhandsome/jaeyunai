@@ -222,6 +222,29 @@ body.sb-drawer-open .sb-backdrop { display: block; }
 .mdl-tag { flex: 0 0 auto; font-size: 10px; font-weight: 800; line-height: 1.5; color: var(--accent); border: 1px solid var(--accent-line); border-radius: 999px; padding: 0 5px; }
 .mdl-tag.free { color: #6ee7b7; border-color: rgba(52, 211, 153, .4); }
 .mdl-check { flex: 0 0 auto; width: 13px; text-align: center; font-size: 12px; font-weight: 800; color: var(--accent); }
+/* 무료 / 유료 섹션 + '무료만 보기' 토글 (드롭다운 · 비교 선택 목록 공용) */
+.free-toggle {
+  display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto;
+  padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line2);
+  background: var(--card); color: var(--muted); font-size: 11.5px; font-weight: 800;
+  line-height: 1.5; cursor: pointer; white-space: nowrap;
+}
+.free-toggle:hover { border-color: var(--accent-line); color: var(--text); }
+.free-toggle.on { border-color: rgba(52, 211, 153, .5); background: rgba(52, 211, 153, .12); color: #6ee7b7; }
+.free-toggle.on::before { content: "✓"; font-size: 10px; }
+.mdl-top { display: flex; align-items: center; gap: 7px; padding: 3px 4px 6px; border-bottom: 1px solid var(--line); margin-bottom: 2px; min-width: 0; }
+.mdl-top-sub { font-size: 10.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mdl-sec { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mdl-sec + .mdl-sec { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); }
+.mdl-sec-head { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 4px 6px; border-radius: 8px; border: 0; background: transparent; color: var(--text); text-align: left; font: inherit; }
+.mdl-sec-btn { cursor: pointer; }
+.mdl-sec-btn:hover { background: var(--surface); }
+.mdl-sec-caret { flex: 0 0 auto; width: 10px; color: var(--muted); font-size: 10px; line-height: 1; }
+.mdl-sec-title { flex: 0 0 auto; font-size: 11.5px; font-weight: 800; letter-spacing: .01em; }
+.mdl-sec-title.free, .pick-sec-title.free { color: #6ee7b7; }
+.mdl-sec-title.paid, .pick-sec-title.paid { color: #fbbf24; }
+.mdl-sec-sub { min-width: 0; margin-left: auto; font-size: 10px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mdl-empty { margin: 0; padding: 6px 8px; font-size: 11.5px; color: var(--dim); }
 .top-new { flex: 0 0 auto; }
 
 .stage { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; position: relative; }
@@ -452,6 +475,18 @@ button.prov-pill:hover { border-color: var(--accent-line); }
 .chip-ic { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; }
 .chip-ic .prov-ic { width: 14px; height: 14px; display: block; }
 .chip-or { flex: 0 0 auto; font-size: 9.5px; font-weight: 800; line-height: 1.5; color: var(--muted); border: 1px solid var(--line2); border-radius: 999px; padding: 0 4px; }
+.pick-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.pick-top-sub { font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.pick-top-hint { font-size: 11px; color: var(--dim); min-width: 0; }
+.pick-sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pick-sec + .pick-sec { margin-top: 2px; padding-top: 8px; border-top: 1px solid var(--line); }
+.pick-sec-head { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; padding: 2px 4px; border-radius: 8px; border: 0; background: transparent; color: var(--text); text-align: left; font: inherit; }
+.pick-sec-btn { cursor: pointer; }
+.pick-sec-btn:hover { background: var(--surface); }
+.pick-sec-caret { flex: 0 0 auto; width: 10px; color: var(--muted); font-size: 10px; line-height: 1; }
+.pick-sec-title { flex: 0 0 auto; font-size: 12px; font-weight: 800; }
+.pick-sec-sub { min-width: 0; font-size: 10.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick-empty { margin: 0; font-size: 11.5px; color: var(--dim); }
 
 .cmp-scroll { padding: 14px 12px 6px; }
 .cmp-scroll > * { width: 100%; max-width: 1500px; margin-left: auto; margin-right: auto; }

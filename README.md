@@ -20,7 +20,7 @@ ChatGPT(OpenAI) · Gemini(Google) · Claude(Anthropic) · OpenRouter 모델(키 
 ### 제공사 & 모델 (2026년 12월 기준 활성 모델)
 | 제공사 | API | 기본 모델 | 프리셋 |
 |---|---|---|---|
-| **OpenRouter** | `https://openrouter.ai/api/v1/chat/completions` | `openrouter/free` | `openrouter/free`(무료 라우터) · `openrouter/auto` · `openai/gpt-6.3-astra` · `anthropic/claude-sonnet-5.6` · `google/gemini-4-neon` · `deepseek/deepseek-v4.1-flash` · `meta-llama/llama-4-maverick` · `upstage/solar-pro4` · `prime-intellect/intellect-4:free` · `google/gemma-4-31b-it:free` · `nvidia/nemotron-3.5-super-vl:free` · `openai/gpt-4o-mini` |
+| **OpenRouter** | `https://openrouter.ai/api/v1/chat/completions` | `openrouter/free` | 무료: `openrouter/free` · `google/gemma-4-31b-it:free` · `google/gemma-4-26b-a4b-it:free` · `nvidia/nemotron-3-ultra-550b-a55b:free` · `nvidia/nemotron-3.5-super-vl:free` · `z-ai/glm-5.3:free` / 유료: `openrouter/auto` · `openai/gpt-6.3-astra` · `anthropic/claude-sonnet-5.6` · `google/gemini-4-neon` · `deepseek/deepseek-v4.1-flash` · `meta-llama/llama-4-maverick` · `upstage/solar-pro4` · `openai/gpt-4o-mini` |
 | **Google Gemini** | `https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse` | `gemini-3.5-flash-lite` | `gemini-3.5-flash-lite` · `gemini-3.8-flash` · `gemini-3.6-flash` · `gemini-4-neon` · `gemini-4-hydrogen` · `gemini-4-carbon` · `gemini-3.1-flash-lite` |
 | **OpenAI** | `https://api.openai.com/v1/chat/completions` | `gpt-6.2-sol` | `gpt-6.2-sol` · `gpt-6.3-astra` · `gpt-6.1-terra` · `gpt-6-luna` · `gpt-4o-mini` |
 | **Anthropic Claude** | `https://api.anthropic.com/v1/messages` | `claude-sonnet-5-6` | `claude-sonnet-5-6` · `claude-opus-5-6` · `claude-haiku-5-5` · `claude-fable-5-2` |
@@ -28,6 +28,7 @@ ChatGPT(OpenAI) · Gemini(Google) · Claude(Anthropic) · OpenRouter 모델(키 
 - 모든 제공사에서 **모델 목록 불러오기**(공식 `/models` API)로 실제 사용 가능한 모델 ID를 가져와 드롭다운과 비교 선택에 반영할 수 있어요.
 - 모델 ID는 **직접 입력**도 가능해요(새 모델이 나오면 바로).
 - 비교 프리셋: `GPT · Gemini · Claude`, `OpenRouter 1키 3사 비교`, `무료 모델 3종`, `GPT vs Claude`.
+- **무료 / 유료 구분**(`isFreeModel(provider, model, meta)`): Gemini 직접 제공사는 **무료**(무료 티어), OpenRouter 는 `openrouter/free` · `:free` 접미사 · 실시간 메타데이터 `pricing.prompt === 0 && pricing.completion === 0` 이면 **무료**, OpenAI·Anthropic 직접과 그 밖의 OpenRouter 모델은 **유료**. 채팅 드롭다운과 ⚖ 비교 선택 목록은 **`무료 (N)` 섹션을 맨 위(펼침)**에, **`유료 (N)` 섹션을 아래 접이식(기본 접힘 · 1클릭 펼침)**으로 나눠 보여 주고, 맨 위에 **`무료만 보기`** 토글 필을 둔다(`chatModelSections()` · `modelPickerSections()` · `splitFreePaid()`).
 
 ### 세션 · 저장
 - 채팅·비교 세션을 `localStorage`(`jai_sessions_v1`)에 자동 저장, 사이드바에서 **검색**·**이름 바꾸기**·**삭제**.
@@ -46,7 +47,7 @@ ChatGPT(OpenAI) · Gemini(Google) · Claude(Anthropic) · OpenRouter 모델(키 
 ### API 설정 (`⚙ API 설정`)
 - 제공사 입력란 헤더 바로 옆에 **`키 발급 ↗`** 플랫 링크 버튼(새 창) — OpenRouter · Google Gemini(AI Studio) · OpenAI Platform · Anthropic Console. 가이드를 펼치지 않아도 바로 발급 페이지로 갈 수 있어요.
 - 제공사 헤더에는 제공사 아이콘(`providerIconSvg()`). **채팅 상단 모델 드롭다운·열린 목록의 모든 행·비교 칩·비교 선택 목록·비교 카드 헤더·메시지 헤더에는 모델 패밀리별 플랫 단색 인라인 SVG 아이콘**(`modelBrand()` · `modelBrandIconSvg()` — OpenAI · Gemini · Claude · DeepSeek · Llama · Solar · Qwen · Mistral · Grok · OpenRouter 폴백, 그라데이션·글로우·그림자 없음). 모델 ID를 먼저 보고 브랜드를 판별해서 OpenRouter 경유 모델(`deepseek/deepseek-v4.1-flash`, `google/gemini-4-neon`, `meta-llama/llama-4-maverick` …)도 실제 브랜드 아이콘으로 보여 줘요.
-- 채팅 상단 모델 선택은 **커스텀 드롭다운**(네이티브 `<select>`는 `<option>` 안에 SVG를 못 넣어 대체): 제공사(OpenRouter / Gemini / OpenAI / Claude)별 그룹, 행마다 `[브랜드 아이콘] 모델 ID` + 선택 ✓ + OpenRouter 경유 `OR` 태그 + 무료/기본 태그, 클릭·바깥 클릭·`Escape`·`ArrowUp`/`ArrowDown`/`Home`/`End`/`Enter` 키보드 지원(`chatModelMenuData()` · `modelMenuNav()`).
+- 채팅 상단 모델 선택은 **커스텀 드롭다운**(네이티브 `<select>`는 `<option>` 안에 SVG를 못 넣어 대체): 맨 위 `무료만 보기` 토글 → **`무료 (N)` 섹션(맨 위 · 펼침)** → **`유료 (N)` 접이식 섹션(아래 · 기본 접힘 · 1클릭 펼침)**, 섹션 안은 제공사(OpenRouter / Gemini / OpenAI / Claude)별 그룹, 행마다 `[브랜드 아이콘] 모델 ID` + 선택 ✓ + OpenRouter 경유 `OR` 태그 + 무료/기본 태그, 클릭·바깥 클릭·`Escape`·`ArrowUp`/`ArrowDown`/`Home`/`End`/`Enter` 키보드 지원(`chatModelMenuData()` · `chatModelSections()` · `modelMenuNav()`).
 - 키 입력란은 마스킹(`password`) + 👁 보기/숨기기, 제공사별 **저장 · 연결 테스트 · 모델 목록 불러오기 · 삭제**.
 - **시스템 프롬프트**와 **Temperature**(0~2) 설정.
 - **JSON 백업/복원** — 대화·휴지통·설정만 내보내며 **API 키는 절대 포함되지 않아요**(가져오기 때도 키 필드는 무시).

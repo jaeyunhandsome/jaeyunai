@@ -36,6 +36,9 @@
     modelMenuOpen: false,
     modelMenuActive: -1,
     modelMenuOpts: [],
+    freeOnly: false,
+    mdlPaidOpen: false,
+    pickerPaidOpen: false,
     trashModalOpen: false,
     toastTimer: null,
     undoFn: null,
@@ -453,10 +456,11 @@
     return null;
   }
 
-  /* 채팅 상단 커스텀 모델 드롭다운 — 네이티브 <select>는 <option> 안에 SVG를 못 넣어서
-   * 직접 만든다: [브랜드 아이콘] 모델 이름 (+ OR 태그 · 무료/기본 태그 · ✓), 제공사별 그룹. */
-  function chatModelMenuGroups() {
-    return JAI.chatModelMenuData(configuredProviders(), state.settings, currentChatModel());
+  /* 채팅 상단 커스텀 모델 드롭다운 — 네이티브 <select>는 <option> 안에 SVG를 못 넣어서 직접 만든다.
+   * 맨 위 '무료만 보기' 토글 → '무료 (N)' 섹션(항상 펼침) → '유료 (N)' 접이식 섹션(기본 접힘 · 1클릭 펼침).
+   * 각 행: [브랜드 아이콘] 모델 이름 (+ OR 태그 · 무료/기본 태그 · ✓), 섹션 안은 제공사별 그룹. */
+  function chatModelMenuSections() {
+    return JAI.chatModelSections(configuredProviders(), state.settings, currentChatModel());
   }
 
   function renderChatModelSelect() {
@@ -472,7 +476,7 @@
     if (el.chatModelBtn) el.chatModelBtn.setAttribute('aria-expanded', state.modelMenuOpen ? 'true' : 'false');
     if (el.chatModelMenu) {
       if (state.modelMenuOpen) {
-        renderChatModelMenu(chatModelMenuGroups());
+        renderChatModelMenu(chatModelMenuSections());
       } else {
         el.chatModelMenu.hidden = true;
         el.chatModelMenu.innerHTML = '';
@@ -482,26 +486,56 @@
     }
   }
 
-  function renderChatModelMenu(groups) {
-    var options = [];
+  function mdlRowHtml(r, idx, options) {
+    options.push(r);
+    return '<button type="button" class="mdl-opt' + (r.selected ? ' on' : '') + '" role="option" id="chatModelOpt_' + idx + '" data-idx="' + idx + '" data-provider="' + esc(r.provider) + '" data-model="' + esc(r.id) + '" aria-selected="' + (r.selected ? 'true' : 'false') + '" tabindex="-1" title="' + esc(r.id) + '">' +
+      '<span class="mdl-ic" aria-hidden="true">' + JAI.modelBrandIconSvg(r.provider, r.id, 16) + '</span>' +
+      '<span class="mdl-name">' + esc(r.id) + '</span>' +
+      (r.routedOr ? '<span class="mdl-or" title="OpenRouter 경유 · OpenRouter 키로 결제">OR</span>' : '') +
+      (r.tag ? '<span class="mdl-tag' + (r.free ? ' free' : '') + '">' + esc(r.tag) + '</span>' : '') +
+      '<span class="mdl-check" aria-hidden="true">' + (r.selected ? '✓' : '') + '</span>' +
+      '</button>';
+  }
+
+  function mdlGroupsHtml(sec, options) {
     var html = '';
-    groups.forEach(function (g) {
+    sec.groups.forEach(function (g) {
       html += '<div class="mdl-group" role="group" aria-label="' + esc(BADGE_TEXT[g.provider] || g.provider) + '">';
       html += '<div class="mdl-head"><span class="mdl-head-ic" aria-hidden="true">' + JAI.providerIconSvg(g.provider, 13) + '</span>' + badgeHtml(g.provider) +
         '<span class="mdl-head-sub">' + g.rows.length + '개</span></div>';
-      g.rows.forEach(function (r) {
-        var idx = options.length;
-        options.push(r);
-        html += '<button type="button" class="mdl-opt' + (r.selected ? ' on' : '') + '" role="option" id="chatModelOpt_' + idx + '" data-idx="' + idx + '" data-provider="' + esc(r.provider) + '" data-model="' + esc(r.id) + '" aria-selected="' + (r.selected ? 'true' : 'false') + '" tabindex="-1" title="' + esc(r.id) + '">' +
-          '<span class="mdl-ic" aria-hidden="true">' + JAI.modelBrandIconSvg(r.provider, r.id, 16) + '</span>' +
-          '<span class="mdl-name">' + esc(r.id) + '</span>' +
-          (r.routedOr ? '<span class="mdl-or" title="OpenRouter 경유 · OpenRouter 키로 결제">OR</span>' : '') +
-          (r.free ? '<span class="mdl-tag free">무료</span>' : (r.tag ? '<span class="mdl-tag">' + esc(r.tag) + '</span>' : '')) +
-          '<span class="mdl-check" aria-hidden="true">' + (r.selected ? '✓' : '') + '</span>' +
-          '</button>';
-      });
+      g.rows.forEach(function (r) { html += mdlRowHtml(r, options.length, options); });
       html += '</div>';
     });
+    return html;
+  }
+
+  function renderChatModelMenu(sections) {
+    var options = [];
+    var html = '';
+    html += '<div class="mdl-top">' +
+      '<button type="button" class="free-toggle' + (state.freeOnly ? ' on' : '') + '" data-free-toggle="1" aria-pressed="' + (state.freeOnly ? 'true' : 'false') + '" title="돈이 드는 유료 모델은 숨기고 무료 모델만 보기">무료만 보기</button>' +
+      '<span class="mdl-top-sub">' + (state.freeOnly ? '무료 ' + sections.free.count + '개만 표시 중' : '무료 ' + sections.free.count + ' · 유료 ' + sections.paid.count) + '</span>' +
+      '</div>';
+    /* 무료 섹션 — 항상 맨 위, 펼침 */
+    html += '<div class="mdl-sec" data-sec="free">';
+    html += '<div class="mdl-sec-head"><span class="mdl-sec-title free">무료 (' + sections.free.count + ')</span><span class="mdl-sec-sub">무료 티어 · :free · 크레딧 0원</span></div>';
+    if (sections.free.count) html += mdlGroupsHtml(sections.free, options);
+    else html += '<p class="mdl-empty">표시할 무료 모델이 없어요</p>';
+    html += '</div>';
+    /* 유료 섹션 — 아래, 접힘 기본(1클릭 펼침). '무료만 보기' 켜면 숨김 */
+    if (!state.freeOnly) {
+      var showPaid = !!state.mdlPaidOpen;
+      html += '<div class="mdl-sec" data-sec="paid">';
+      html += '<button type="button" class="mdl-sec-head mdl-sec-btn" data-paid-toggle="1" aria-expanded="' + (showPaid ? 'true' : 'false') + '">' +
+        '<span class="mdl-sec-caret" aria-hidden="true">' + (showPaid ? '▾' : '▸') + '</span>' +
+        '<span class="mdl-sec-title paid">유료 (' + sections.paid.count + ')</span>' +
+        '<span class="mdl-sec-sub">' + (showPaid ? '접기' : '펼치기 · 키·크레딧 과금') + '</span></button>';
+      if (showPaid) {
+        if (sections.paid.count) html += mdlGroupsHtml(sections.paid, options);
+        else html += '<p class="mdl-empty">표시할 유료 모델이 없어요</p>';
+      }
+      html += '</div>';
+    }
     el.chatModelMenu.innerHTML = html;
     state.modelMenuOpts = options;
     el.chatModelMenu.hidden = false;
@@ -619,12 +653,12 @@
       }
     },
     {
-      id: 'free3', label: '무료 모델 3종', sub: 'OpenRouter 무료 라우터 (크레딧 0원)',
+      id: 'free3', label: '무료 모델 3종', sub: 'OpenRouter :free · 크레딧 0원',
       build: function () {
         return [
           { provider: 'openrouter', model: 'openrouter/free' },
-          { provider: 'openrouter', model: 'prime-intellect/intellect-4:free' },
-          { provider: 'openrouter', model: 'google/gemma-4-31b-it:free' }
+          { provider: 'openrouter', model: 'google/gemma-4-31b-it:free' },
+          { provider: 'openrouter', model: 'z-ai/glm-5.3:free' }
         ];
       }
     },
@@ -780,28 +814,58 @@
   }
 
   function renderPicker() {
-    var html = '<p class="cmp-picker-hint">체크해서 2~4개 모델을 고르세요. 키가 없는 제공사는 ⚙ API 설정에서 먼저 연결하세요.</p>';
-    JAI.PROVIDER_IDS.forEach(function (p) {
+    var sections = JAI.modelPickerSections(state.settings, 36);
+    var html = '<div class="pick-top">' +
+      '<button type="button" class="free-toggle' + (state.freeOnly ? ' on' : '') + '" data-free-toggle="1" aria-pressed="' + (state.freeOnly ? 'true' : 'false') + '" title="돈이 드는 유료 모델은 숨기고 무료 모델만 보기">무료만 보기</button>' +
+      '<span class="pick-top-sub">' + (state.freeOnly ? '무료 ' + sections.free.count + '개만 표시 중' : '무료 ' + sections.free.count + ' · 유료 ' + sections.paid.count) + '</span>' +
+      '<span class="pick-top-hint">체크해서 2~4개 · 키 없는 제공사는 ⚙ API 설정에서 연결</span>' +
+      '</div>';
+    /* 무료 섹션 — 항상 맨 위, 펼침 */
+    html += '<div class="pick-sec" data-sec="free">';
+    html += '<div class="pick-sec-head"><span class="pick-sec-title free">무료 (' + sections.free.count + ')</span><span class="pick-sec-sub">무료 티어 · :free · 크레딧 0원</span></div>';
+    if (sections.free.count) html += pickGroupsHtml(sections.free);
+    else html += '<p class="pick-empty">표시할 무료 모델이 없어요</p>';
+    html += '</div>';
+    /* 유료 섹션 — 아래, 접힘 기본(1클릭 펼침). '무료만 보기' 켜면 숨김 */
+    if (!state.freeOnly) {
+      var showPaid = !!state.pickerPaidOpen;
+      html += '<div class="pick-sec" data-sec="paid">';
+      html += '<button type="button" class="pick-sec-head pick-sec-btn" data-paid-toggle="1" aria-expanded="' + (showPaid ? 'true' : 'false') + '">' +
+        '<span class="pick-sec-caret" aria-hidden="true">' + (showPaid ? '▾' : '▸') + '</span>' +
+        '<span class="pick-sec-title paid">유료 (' + sections.paid.count + ')</span>' +
+        '<span class="pick-sec-sub">' + (showPaid ? '접기' : '펼치기 · 키·크레딧 과금') + '</span></button>';
+      if (showPaid) {
+        if (sections.paid.count) html += pickGroupsHtml(sections.paid);
+        else html += '<p class="pick-empty">표시할 유료 모델이 없어요</p>';
+      }
+      html += '</div>';
+    }
+    el.cmpPicker.innerHTML = html;
+  }
+
+  function pickChipHtml(r, hasKey) {
+    var checked = isSelected(r.provider, r.id);
+    return '<label class="chip' + (checked ? ' on' : '') + (hasKey ? '' : ' disabled') + '">' +
+      '<input type="checkbox" data-pick="1" data-provider="' + r.provider + '" data-model="' + esc(r.id) + '"' + (checked ? ' checked' : '') + (hasKey ? '' : ' disabled') + '>' +
+      '<span class="chip-ic" aria-hidden="true">' + JAI.modelBrandIconSvg(r.provider, r.id, 14) + '</span>' +
+      '<span class="chip-name">' + esc(r.id) + '</span>' +
+      (r.routedOr ? '<span class="chip-or" title="OpenRouter 경유 · OpenRouter 키로 결제">OR</span>' : '') +
+      (r.tag ? '<span class="chip-tag' + (r.free ? ' free' : '') + '">' + esc(r.tag) + '</span>' : '') +
+      '</label>';
+  }
+
+  function pickGroupsHtml(sec) {
+    var html = '';
+    sec.groups.forEach(function (g) {
+      var p = g.provider;
       var hasKey = !!state.keys[p];
-      var opts = JAI.modelOptions(p, state.settings);
-      if (opts.length > 36) opts = opts.slice(0, 36);
       html += '<div class="pick-group"><div class="pick-head"><span class="pick-ic" aria-hidden="true">' + JAI.providerIconSvg(p, 14) + '</span>' + badgeHtml(p) +
         (hasKey ? '<span class="pick-ok">● 연결됨 · 기본 ' + esc(state.settings.models[p]) + '</span>' : '<span class="pick-off">키 없음 — ⚙ API 설정에서 연결</span>') +
         '</div><div class="pick-chips">';
-      opts.forEach(function (o) {
-        var checked = isSelected(p, o.id);
-        var free = JAI.isFreeModel(p, o.id) || o.tag === '무료';
-        html += '<label class="chip' + (checked ? ' on' : '') + (hasKey ? '' : ' disabled') + '">' +
-          '<input type="checkbox" data-pick="1" data-provider="' + p + '" data-model="' + esc(o.id) + '"' + (checked ? ' checked' : '') + (hasKey ? '' : ' disabled') + '>' +
-          '<span class="chip-ic" aria-hidden="true">' + JAI.modelBrandIconSvg(p, o.id, 14) + '</span>' +
-          '<span class="chip-name">' + esc(o.id) + '</span>' +
-          (p === 'openrouter' ? '<span class="chip-or" title="OpenRouter 경유 · OpenRouter 키로 결제">OR</span>' : '') +
-          (free ? '<span class="chip-tag free">무료</span>' : (o.tag ? '<span class="chip-tag">' + esc(o.tag) + '</span>' : '')) +
-          '</label>';
-      });
+      g.rows.forEach(function (r) { html += pickChipHtml(r, hasKey); });
       html += '</div></div>';
     });
-    el.cmpPicker.innerHTML = html;
+    return html;
   }
 
   function compareCardHtml(r, res) {
@@ -2911,14 +2975,47 @@
       }
     });
     el.chatModelMenu.addEventListener('click', function (e) {
-      var b = e.target && e.target.closest ? e.target.closest('.mdl-opt') : null;
+      var t = e.target;
+      if (!t || !t.closest) return;
+      if (t.closest('[data-free-toggle]')) {
+        state.freeOnly = !state.freeOnly;
+        state.modelMenuActive = -1;
+        renderChatModelSelect();
+        var fb = el.chatModelMenu.querySelector('[data-free-toggle]');
+        if (fb) fb.focus();
+        return;
+      }
+      if (t.closest('[data-paid-toggle]')) {
+        state.mdlPaidOpen = !state.mdlPaidOpen;
+        state.modelMenuActive = -1;
+        renderChatModelSelect();
+        var pb = el.chatModelMenu.querySelector('[data-paid-toggle]');
+        if (pb) pb.focus();
+        return;
+      }
+      var b = t.closest('.mdl-opt');
       if (!b) return;
       chooseChatModel(Number(b.getAttribute('data-idx')));
     });
     el.chatModelMenu.addEventListener('keydown', function (e) {
       if (!state.modelMenuOpen) return;
       var curEl = e.target && e.target.closest ? e.target.closest('.mdl-opt') : null;
-      var curIdx = curEl ? Number(curEl.getAttribute('data-idx')) : state.modelMenuActive;
+      if (!curEl) {
+        /* 토글/유료 섹션 버튼: Enter·Space 는 네이티브 클릭, 화살표는 옵션으로 이동, Escape 는 닫기 */
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          var navBtn = JAI.modelMenuNav(state.modelMenuActive, state.modelMenuOpts.length, e.key);
+          if (navBtn.action === 'move') {
+            state.modelMenuActive = navBtn.index;
+            syncModelMenuActive(navBtn.index, true, true);
+          }
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          closeChatModelMenu(true);
+        }
+        return;
+      }
+      var curIdx = Number(curEl.getAttribute('data-idx'));
       var nav = JAI.modelMenuNav(curIdx, state.modelMenuOpts.length, e.key);
       if (nav.action === 'move') {
         e.preventDefault();
@@ -3042,6 +3139,23 @@
       state.pickerOpen = !state.pickerOpen;
       renderCompare();
       if (state.pickerOpen) el.cmpPicker.scrollTop = 0;
+    });
+    el.cmpPicker.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      if (t.closest('[data-free-toggle]')) {
+        state.freeOnly = !state.freeOnly;
+        renderCompare();
+        var fb = el.cmpPicker.querySelector('[data-free-toggle]');
+        if (fb) fb.focus();
+        return;
+      }
+      if (t.closest('[data-paid-toggle]')) {
+        state.pickerPaidOpen = !state.pickerPaidOpen;
+        renderCompare();
+        var pb = el.cmpPicker.querySelector('[data-paid-toggle]');
+        if (pb) pb.focus();
+      }
     });
     el.cmpPicker.addEventListener('change', function (e) {
       var t = e.target;
